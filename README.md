@@ -87,4 +87,4 @@ O código de cada exemplo fica em `src/main/java/gof/<pacote>`.
 
 ## Origem
 
-Os vinte e cinco exemplos vieram do [design-pattern-learning](https://github.com/flaviolovatti/design-pattern-learning), na reorganização por tema (antes 06, 07, 08, 09, 10, 11, 03, 12, 13, 14, 15, 16, 01, 05, 04, 17, 18, 19, 02, 21, 20, 22, 23, 56 e 57).
+Os vinte e cinco exemplos vieram do design-pattern-learning, na reorganização por tema (antes 06, 07, 08, 09, 10, 11, 03, 12, 13, 14, 15, 16, 01, 05, 04, 17, 18, 19, 02, 21, 20, 22, 23, 56 e 57).
