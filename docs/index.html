@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Caderno de Padrões GoF</title>
+<meta name="description" content="Os padrões do GoF em Java puro, em cinco níveis: criar objetos, compor objetos, decidir o comportamento, conversar e percorrer, e a tela. Cada exemplo tem demo executável, antes e depois e página com simulador.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="assets/caderno.css">
+<style>
+.idx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.idx-item { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.idx-item:hover { border-color: var(--accent); }
+.idx-item.is-done { border-color: var(--ok); }
+.idx-card { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 10px; text-decoration: none; color: var(--fg); flex: 1; }
+.idx-card span:last-child { color: var(--muted); font-size: 0.9rem; }
+.done { display: flex; align-items: center; gap: 8px; padding: 8px 16px 12px; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+.done input { accent-color: var(--ok); width: 16px; height: 16px; margin: 0; }
+.is-done .done { color: var(--ok); }
+.level-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.level-count { font: 600 0.8rem var(--font-mono); color: var(--muted); }
+.level.is-done .level-count { color: var(--ok); }
+.goal { background: var(--accent-soft); border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; max-width: 68ch; }
+.progress { display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.progress .bar { height: 10px; }
+.progress .bar > i { background: var(--ok); transition: width .3s; }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.steps a { font: 500 0.75rem var(--font-mono); color: var(--muted); text-decoration: none; border-top: 3px solid var(--line); padding-top: 6px; }
+.steps a.is-done { color: var(--ok); border-top-color: var(--ok); }
+.ctx { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.ctx > div { border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+</style>
+<body>
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <span class="eyebrow">padroes-gof · 25 exemplos em 5 níveis</span>
+  <h1>Caderno de Padrões GoF</h1>
+  <p class="lede">Os padrões do livro da Gangue dos Quatro, cada um num problema de loja com o código antes e depois, mais dois padrões que organizam a tela: como criar objetos sem amarrar quem usa, como compor objetos para somar comportamento, como trocar a decisão sem mexer em quem decide, como objetos conversam e percorrem estruturas sem se conhecer. São cinco níveis em ordem, e cada exemplo tem uma demo executável e uma página com simulador, diagramas, limites e perguntas de entrevista.</p>
+  <p>Este caderno faz parte da <a href="https://flaviolovatti.github.io/">Trilha dos cadernos</a>, que diz por onde começar e onde um continua o outro.</p>
+</header>
+
+<section aria-labelledby="prog-h">
+  <span class="eyebrow">Seu progresso</span>
+  <h2 id="prog-h">Estude na ordem dos níveis</h2>
+  <p class="hint">Cada nível usa o que o anterior construiu. Marque "estudado" em cada exemplo: a marcação fica só neste navegador.</p>
+  <div class="progress">
+    <div class="level-head"><b id="prog-text">0 de 25 exemplos estudados</b><button type="button" id="reset" class="hint">limpar</button></div>
+    <div class="bar" role="progressbar" aria-labelledby="prog-text" aria-valuemin="0" aria-valuemax="25" aria-valuenow="0"><i style="width:0%"></i></div>
+    <div class="steps"><a href="#lv1-h">1 · Criar</a><a href="#lv2-h">2 · Compor</a><a href="#lv3-h">3 · Decidir</a><a href="#lv4-h">4 · Conversar e percorrer</a><a href="#lv5-h">5 · A tela</a></div>
+  </div>
+</section>
+
+<section aria-labelledby="ctx-h">
+  <span class="eyebrow">Antes e depois</span>
+  <h2 id="ctx-h">De onde este caderno parte e para onde ele leva</h2>
+  <div class="ctx">
+    <div><b>Antes de começar</b><ul class="plain"><li><a href="https://flaviolovatti.github.io/principios-e-idiomas/nivel-1/01-srp.html">Single Responsibility (SRP) (principios-e-idiomas, 01)</a> e <a href="https://flaviolovatti.github.io/principios-e-idiomas/nivel-1/05-dip.html">Dependency Inversion (DIP) (principios-e-idiomas, 05)</a>: os princípios que quase todo padrão aplica.</li></ul></div>
+    <div><b>Depois deste caderno</b><ul class="plain"><li><a href="https://flaviolovatti.github.io/arquitetura-de-aplicacao/nivel-1/01-service-layer.html">Service Layer (arquitetura-de-aplicacao, 01)</a> e <a href="https://flaviolovatti.github.io/arquitetura-de-aplicacao/nivel-3/07-ports-and-adapters.html">Ports &amp; Adapters (arquitetura-de-aplicacao, 07)</a>: os mesmos movimentos na escala da aplicação inteira.</li><li><a href="https://flaviolovatti.github.io/modelagem-de-dominio/nivel-2/05-specification.html">Specification (modelagem-de-dominio, 05)</a>: o Composite e o Interpreter aplicados a regras de negócio.</li></ul></div>
+  </div>
+</section>
+
+<section class="level" data-level="1" aria-labelledby="lv1-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 1 · 5 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv1-h">Criar objetos</h2>
+  <p>Quem cria o objeto decide muito: qual classe, com que partes, a partir de quê e quantas vezes. Os padrões criacionais tiram essa decisão de quem só quer usar.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>deixar uma subclasse ou uma fábrica decidir a classe concreta (Factory Method, Abstract Factory);</li><li>montar objetos com muitas partes opcionais sem construtor telescópico (Builder);</li><li>copiar um exemplar caro em vez de montar do zero, sabendo o que a cópia rasa compartilha (Prototype);</li><li>garantir uma instância só com segurança entre threads, e saber por que isso raramente é o que se quer (Singleton).</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="01"><a class="idx-card" href="nivel-1/01-factory-method.html"><span class="eyebrow">01</span><strong>Factory Method</strong><span>Notificações: o switch de new copiado que diverge e o teste que manda e-mail de verdade, o criador com o algoritmo e a subclasse que escolhe o canal, static factories com nome e cache, e o registro de Suppliers.</span></a><label class="done"><input type="checkbox" data-n="01"> estudado</label></div>
+<div class="idx-item" data-n="02"><a class="idx-card" href="nivel-1/02-abstract-factory.html"><span class="eyebrow">02</span><strong>Abstract Factory</strong><span>Infra de nuvem: storage da AWS com fila do GCP e PERMISSION_DENIED na primeira mensagem, uma fábrica por família (AWS, GCP, local), o custo de um produto novo e a família como record selado.</span></a><label class="done"><input type="checkbox" data-n="02"> estudado</label></div>
+<div class="idx-item" data-n="03"><a class="idx-card" href="nivel-1/03-builder.html"><span class="eyebrow">03</span><strong>Builder</strong><span>Requisição HTTP: timeout e retries trocados no construtor telescópico, o token de admin que vaza pelo JavaBean, validação entre campos no build(), toBuilder, records com withers e step builder tipado.</span></a><label class="done"><input type="checkbox" data-n="03"> estudado</label></div>
+<div class="idx-item" data-n="04"><a class="idx-card" href="nivel-1/04-prototype.html"><span class="eyebrow">04</span><strong>Prototype</strong><span>Modelos de proposta: 2,4 s relendo do disco, a cópia rasa do Cloneable que altera o modelo e todas as propostas, copy() profunda com registro de protótipos e compartilhamento estrutural com dados imutáveis.</span></a><label class="done"><input type="checkbox" data-n="04"> estudado</label></div>
+<div class="idx-item" data-n="05"><a class="idx-card" href="nivel-1/05-singleton.html"><span class="eyebrow">05</span><strong>Singleton</strong><span>16 threads e 16 instâncias do singleton ingênuo, eager, holder, double-checked com volatile e enum, reflexão como porta dos fundos, estado global entre testes e a instância única decidida pela composition root.</span></a><label class="done"><input type="checkbox" data-n="05"> estudado</label></div>
+  </div>
+</section>
+
+<section class="level" data-level="2" aria-labelledby="lv2-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 2 · 7 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv2-h">Compor objetos</h2>
+  <p>Juntar objetos para somar comportamento sem herança: adaptar, embrulhar, tratar um e muitos igual, esconder um subsistema e compartilhar o que se repete.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>encaixar uma interface que você não controla (Adapter) e esconder um subsistema atrás de uma porta (Facade);</li><li>somar comportamento embrulhando, sem explosão de subclasses (Decorator), e controlar o acesso a um objeto (Proxy);</li><li>tratar folha e grupo pela mesma interface (Composite);</li><li>separar abstração de implementação (Bridge) e compartilhar o estado repetido entre milhares de objetos (Flyweight).</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="06"><a class="idx-card" href="nivel-2/06-adapter.html"><span class="eyebrow">06</span><strong>Adapter</strong><span>Gateways de pagamento: 573 de 10.000 valores cobrados com um centavo a menos via double, o código &quot;51&quot; vazando para o domínio, um adaptador por SDK, teste de contrato e a lambda como adaptador.</span></a><label class="done"><input type="checkbox" data-n="06"> estudado</label></div>
+<div class="idx-item" data-n="07"><a class="idx-card" href="nivel-2/07-decorator.html"><span class="eyebrow">07</span><strong>Decorator</strong><span>Cliente de câmbio: a explosão de subclasses, camadas de log, cache, retry e métrica combináveis, por que a ordem muda o que o log e a métrica enxergam, e decoradores como middleware funcional.</span></a><label class="done"><input type="checkbox" data-n="07"> estudado</label></div>
+<div class="idx-item" data-n="08"><a class="idx-card" href="nivel-2/08-proxy.html"><span class="eyebrow">08</span><strong>Proxy</strong><span>Catálogo remoto: conexão ansiosa no health check e o job que pula a permissão, proxy virtual e de proteção compostos, proxy dinâmico do JDK e a armadilha da autoinvocação do @Transactional.</span></a><label class="done"><input type="checkbox" data-n="08"> estudado</label></div>
+<div class="idx-item" data-n="09"><a class="idx-card" href="nivel-2/09-composite.html"><span class="eyebrow">09</span><strong>Composite</strong><span>Kits de produtos: o instanceof que só vai até o segundo nível e entrega teclado e mouse de graça, produto e kit com a mesma interface, ciclos e a árvore selada com operações recursivas.</span></a><label class="done"><input type="checkbox" data-n="09"> estudado</label></div>
+<div class="idx-item" data-n="10"><a class="idx-card" href="nivel-2/10-facade.html"><span class="eyebrow">10</span><strong>Facade</strong><span>Checkout com cinco subsistemas: o app que esquece de liberar o estoque e o admin que emite nota antes de cobrar, a fachada com a coreografia e as compensações, e o resultado selado.</span></a><label class="done"><input type="checkbox" data-n="10"> estudado</label></div>
+<div class="idx-item" data-n="11"><a class="idx-card" href="nivel-2/11-bridge.html"><span class="eyebrow">11</span><strong>Bridge</strong><span>Relatórios × formatos: m×n subclasses e o escape de HTML esquecido numa delas, relatório e formato em hierarquias separadas (m+n) e blocos selados como representação intermediária.</span></a><label class="done"><input type="checkbox" data-n="11"> estudado</label></div>
+<div class="idx-item" data-n="12"><a class="idx-card" href="nivel-2/12-flyweight.html"><span class="eyebrow">12</span><strong>Flyweight</strong><span>40.000 marcadores no mapa: ~1 KB cada com ícone próprio, ~36 B com estilo compartilhado, ~17 B com enum e arrays primitivos, e o estilo mutável que recolore 10.000 marcadores.</span></a><label class="done"><input type="checkbox" data-n="12"> estudado</label></div>
+  </div>
+</section>
+
+<section class="level" data-level="3" aria-labelledby="lv3-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 3 · 6 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv3-h">Decidir o comportamento</h2>
+  <p>Trocar como uma decisão é tomada sem mexer em quem decide: algoritmo, estado, pedido, passos fixos, quem atende e como desfazer.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>trocar o algoritmo em tempo de execução (Strategy) e o comportamento por estado (State);</li><li>transformar um pedido num objeto que se enfileira e se desfaz (Command) e guardar o estado para voltar (Memento);</li><li>fixar o esqueleto e deixar só os passos variarem (Template Method);</li><li>passar o pedido por uma corrente de quem pode atender (Chain of Responsibility).</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="13"><a class="idx-card" href="nivel-3/13-strategy.html"><span class="eyebrow">13</span><strong>Strategy</strong><span>Cálculo de frete: o switch duplicado que esquece um caso em runtime, uma classe por modalidade com elegibilidade própria, a política de escolha como Comparator e a estratégia como record de lambdas.</span></a><label class="done"><input type="checkbox" data-n="13"> estudado</label></div>
+<div class="idx-item" data-n="14"><a class="idx-card" href="nivel-3/14-state.html"><span class="eyebrow">14</span><strong>State</strong><span>Ciclo de vida do pedido: o if esquecido que estorna um pedido já enviado, um objeto por estado com recusa por padrão, devolução como estado novo e a máquina inteira num switch com record patterns.</span></a><label class="done"><input type="checkbox" data-n="14"> estudado</label></div>
+<div class="idx-item" data-n="15"><a class="idx-card" href="nivel-3/15-command.html"><span class="eyebrow">15</span><strong>Command</strong><span>Editor de texto: undo por snapshot (10 MB) × por delta, undo e redo, Ctrl+Z que desfaz a palavra, substituir tudo como macro, e o comando como dado: log serializado, replay e detecção de conflito.</span></a><label class="done"><input type="checkbox" data-n="15"> estudado</label></div>
+<div class="idx-item" data-n="16"><a class="idx-card" href="nivel-3/16-template-method.html"><span class="eyebrow">16</span><strong>Template Method</strong><span>Importação de catálogo: o importador de JSON copiado antes das correções que põe o teclado na loja por R$ 0,00, o algoritmo final na base com parse e ganchos na subclasse, e o template que recebe funções como o JdbcTemplate.</span></a><label class="done"><input type="checkbox" data-n="16"> estudado</label></div>
+<div class="idx-item" data-n="17"><a class="idx-card" href="nivel-3/17-chain-of-responsibility.html"><span class="eyebrow">17</span><strong>Chain of Responsibility</strong><span>Reembolsos por alçada: a regra VIP no topo da cascata de ifs que aprova a conta marcada por fraude, um elo por regra com o antifraude garantido na frente, o supervisor compartilhado que manda o app para o balcão e a corrente como lista imutável.</span></a><label class="done"><input type="checkbox" data-n="17"> estudado</label></div>
+<div class="idx-item" data-n="18"><a class="idx-card" href="nivel-3/18-memento.html"><span class="eyebrow">18</span><strong>Memento</strong><span>Versões de uma cotação B2B: a cópia rasa que faz a v1 salva mudar sozinha, o total restaurado como número e a aprovação esquecida, o memento opaco com cópia profunda, o custo do autosave e a cotação imutável como memento.</span></a><label class="done"><input type="checkbox" data-n="18"> estudado</label></div>
+  </div>
+</section>
+
+<section class="level" data-level="4" aria-labelledby="lv4-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 4 · 5 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv4-h">Conversar e percorrer</h2>
+  <p>Objetos que se avisam sem se conhecer e operações que percorrem estruturas sem que a estrutura saiba delas.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>avisar muitos interessados sem acoplar quem muda (Observer) e centralizar a conversa entre muitos (Mediator);</li><li>percorrer uma coleção sem expor como ela é guardada (Iterator);</li><li>acrescentar operações a uma hierarquia fechada (Visitor);</li><li>avaliar uma pequena linguagem como árvore de objetos (Interpreter).</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="19"><a class="idx-card" href="nivel-4/19-observer.html"><span class="eyebrow">19</span><strong>Observer</strong><span>Pedido pago: chamadas diretas em que o analytics derruba o pagamento, observadores isolados, síncrono × assíncrono, o lapsed listener que vaza memória, eventos selados e Flow com backpressure.</span></a><label class="done"><input type="checkbox" data-n="19"> estudado</label></div>
+<div class="idx-item" data-n="20"><a class="idx-card" href="nivel-4/20-mediator.html"><span class="eyebrow">20</span><strong>Mediator</strong><span>Tela de checkout: cupom que atualiza o resumo e esquece as parcelas, troca de CEP que deixa o botão finalizar um pedido sem frete, um CheckoutScreen que coordena tudo e eventos selados com um reducer no lugar dele.</span></a><label class="done"><input type="checkbox" data-n="20"> estudado</label></div>
+<div class="idx-item" data-n="21"><a class="idx-card" href="nivel-4/21-iterator.html"><span class="eyebrow">21</span><strong>Iterator</strong><span>API de pedidos paginada: o laço copiado que perde a última página do faturamento e a busca que baixa tudo, um iterador preguiçoso que para em 2 requisições, offset × cursor com pedidos chegando e a paginação como Stream.</span></a><label class="done"><input type="checkbox" data-n="21"> estudado</label></div>
+<div class="idx-item" data-n="22"><a class="idx-card" href="nivel-4/22-visitor.html"><span class="eyebrow">22</span><strong>Visitor</strong><span>Itens de um pedido: a assinatura que entra e cai em três else (sem ICMS, sem caixa, fora do e-mail), visitantes que o compilador obriga a decidir, o programa de pontos como operação de uma classe e sealed + switch no lugar de tudo isso.</span></a><label class="done"><input type="checkbox" data-n="22"> estudado</label></div>
+<div class="idx-item" data-n="23"><a class="idx-card" href="nivel-4/23-interpreter.html"><span class="eyebrow">23</span><strong>Interpreter</strong><span>Regras de promoção do painel de marketing: o avaliador com split que erra a precedência, estoura com não e parênteses e aceita 3OO até o checkout, uma árvore de condições com parser que valida ao salvar e records selados com cinco operações.</span></a><label class="done"><input type="checkbox" data-n="23"> estudado</label></div>
+  </div>
+</section>
+
+<section class="level" data-level="5" aria-labelledby="lv5-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 5 · 2 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv5-h">A tela</h2>
+  <p>Os padrões aplicados a uma interface com estado: separar o que decidir do que mostrar e fazer o estado só mudar por ações nomeadas.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>separar a decisão da tela com MVP e MVVM e testar sem a tela;</li><li>manter as regiões da tela em acordo a partir de um estado só;</li><li>mudar o estado apenas por ações passando por um reducer puro;</li><li>usar histórico e middleware para saber como se chegou a um estado.</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="24"><a class="idx-card" href="nivel-5/24-mvvm.html"><span class="eyebrow">24</span><strong>MVP e MVVM</strong><span>Carrinho com tela principal e mini-carrinho: a tela que calcula e deixa o cabeçalho parado em 1 item, o Presenter testado com uma lista no lugar da tela, e o ViewModel que publica um estado imutável para quantas regiões se inscreverem.</span></a><label class="done"><input type="checkbox" data-n="24"> estudado</label></div>
+<div class="idx-item" data-n="25"><a class="idx-card" href="nivel-5/25-store-reducer.html"><span class="eyebrow">25</span><strong>Store e reducer (Flux e Redux)</strong><span>Lista de tarefas: a lista mutável com ids repetidos, um Store genérico com reducer puro, e ações seladas com middleware, desfazer e refazer e um registro que refaz o estado do zero, mesmo depois de desfazer.</span></a><label class="done"><input type="checkbox" data-n="25"> estudado</label></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const KEY = 'padroes-gof:estudados';
+  const load = () => { try { return new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) { return new Set(); } };
+  const save = s => { try { localStorage.setItem(KEY, JSON.stringify([...s])); } catch (e) {} };
+  let done = load();
+  const total = 25;
+  function render() {
+    document.querySelectorAll('.idx-item').forEach(el => {
+      const on = done.has(el.dataset.n);
+      el.classList.toggle('is-done', on);
+      el.querySelector('input').checked = on;
+    });
+    document.querySelectorAll('.level').forEach(lv => {
+      const items = [...lv.querySelectorAll('.idx-item')];
+      const k = items.filter(el => done.has(el.dataset.n)).length;
+      const complete = k === items.length;
+      lv.classList.toggle('is-done', complete);
+      lv.querySelector('.level-count').textContent = complete ? 'nível concluído' : k + ' de ' + items.length;
+      const step = document.querySelector('.steps a[href="#lv' + lv.dataset.level + '-h"]');
+      if (step) step.classList.toggle('is-done', complete);
+    });
+    const n = [...done].filter(x => document.querySelector('.idx-item[data-n="' + x + '"]')).length;
+    document.getElementById('prog-text').textContent = n + ' de ' + total + ' exemplos estudados';
+    const bar = document.querySelector('.progress .bar');
+    bar.setAttribute('aria-valuenow', n);
+    bar.firstElementChild.style.width = (100 * n / total) + '%';
+  }
+  document.addEventListener('change', ev => {
+    const n = ev.target.dataset && ev.target.dataset.n;
+    if (!n) return;
+    ev.target.checked ? done.add(n) : done.delete(n);
+    save(done); render();
+  });
+  document.getElementById('reset').addEventListener('click', () => { done = new Set(); save(done); render(); });
+  render();
+})();
+</script>
+</body>
+</html>

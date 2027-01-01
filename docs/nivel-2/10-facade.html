@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Facade</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="../assets/caderno.css">
+<style>
+/* Layout: família visual do caderno, acento âmbar para os patterns estruturais (teal para os comportamentais).
+   Ordem das seções em toda página: simulador → o problema (antes) → estrutura → fluxo → depois → Java moderno →
+   quando não usar → vizinhos → onde aparece → entrevista → rodando o exemplo. */
+:root {
+  --bg: #F6F3EE; --surface: #FFFFFF; --fg: #221C14; --muted: #6E6355; --line: #E2DACD;
+  --accent: #B87400; --accent-soft: #F8ECD6;
+  --ok: #1B8656; --ok-soft: #DDF1E6; --warn: #A86A00; --warn-soft: #F8EBCF; --bad: #C13838; --bad-soft: #F8E0E0;
+  --code-bg: #EFE9DF;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #17130E; --surface: #201A13; --fg: #EEE7DC; --muted: #AFA392; --line: #3A3125;
+    --accent: #F0A92E; --accent-soft: #3A2A10; --ok: #3EC085; --ok-soft: #12301F;
+    --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #1A150F;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #17130E; --surface: #201A13; --fg: #EEE7DC; --muted: #AFA392; --line: #3A3125;
+  --accent: #F0A92E; --accent-soft: #3A2A10; --ok: #3EC085; --ok-soft: #12301F;
+  --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #1A150F;
+  color-scheme: dark;
+}
+</style>
+<style>
+/* Específico do 14: simulador de checkout (mapa de subsistemas, linha do tempo, contadores). */
+button.solid { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+button.solid:disabled { opacity: 0.5; cursor: not-allowed; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.9rem; }
+.toggles label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.toggles input { accent-color: var(--accent); }
+.smap { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 560px) { .smap { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.smap div { border: 1.5px solid var(--line); border-radius: 8px; padding: 6px 4px; text-align: center; font-size: 0.75rem; font-family: var(--font-mono); color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.smap div.on { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+.smap div.err { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
+.knows { font-size: 0.82rem; color: var(--muted); }
+.knows b { color: var(--fg); }
+.tl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-family: var(--font-mono); font-size: 0.76rem; min-height: 6em; }
+.tl li { padding: 3px 8px; border-radius: 6px; border-left: 3px solid var(--line); overflow-wrap: anywhere; }
+.tl li.comp { border-left-color: var(--warn); background: var(--warn-soft); }
+.tl li.err { border-left-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
+.tl li.info { border-left-color: var(--muted); color: var(--muted); }
+.result { font-size: 0.9rem; padding: 10px 12px; border-radius: 8px; background: var(--bg); overflow-wrap: anywhere; }
+.result.ok { background: var(--ok-soft); color: var(--ok); }
+.result.bad { background: var(--bad-soft); color: var(--bad); }
+.result.warn { background: var(--warn-soft); color: var(--warn); }
+.counters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.counter { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; min-width: 0; }
+.counter span { font-size: 0.75rem; color: var(--muted); }
+.counter strong { font-family: var(--font-mono); font-size: 1.3rem; font-weight: 600; }
+.counter.bad strong { color: var(--bad); }
+.counter.zero strong { color: var(--muted); }
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <nav class="series" aria-label="Exemplos">
+    <a href="../index.html">índice</a>
+    <a href="../nivel-1/01-factory-method.html">01 Factory Method</a>
+    <a href="../nivel-1/02-abstract-factory.html">02 Abstract Factory</a>
+    <a href="../nivel-1/03-builder.html">03 Builder</a>
+    <a href="../nivel-1/04-prototype.html">04 Prototype</a>
+    <a href="../nivel-1/05-singleton.html">05 Singleton</a>
+    <a href="06-adapter.html">06 Adapter</a>
+    <a href="07-decorator.html">07 Decorator</a>
+    <a href="08-proxy.html">08 Proxy</a>
+    <a href="09-composite.html">09 Composite</a>
+    <a href="10-facade.html" aria-current="page">10 Facade</a>
+    <a href="11-bridge.html">11 Bridge</a>
+    <a href="12-flyweight.html">12 Flyweight</a>
+    <a href="../nivel-3/13-strategy.html">13 Strategy</a>
+    <a href="../nivel-3/14-state.html">14 State</a>
+    <a href="../nivel-3/15-command.html">15 Command</a>
+    <a href="../nivel-3/16-template-method.html">16 Template Method</a>
+    <a href="../nivel-3/17-chain-of-responsibility.html">17 Chain of Responsibility</a>
+    <a href="../nivel-3/18-memento.html">18 Memento</a>
+    <a href="../nivel-4/19-observer.html">19 Observer</a>
+    <a href="../nivel-4/20-mediator.html">20 Mediator</a>
+    <a href="../nivel-4/21-iterator.html">21 Iterator</a>
+    <a href="../nivel-4/22-visitor.html">22 Visitor</a>
+    <a href="../nivel-4/23-interpreter.html">23 Interpreter</a>
+    <a href="../nivel-5/24-mvvm.html">24 MVP e MVVM</a>
+    <a href="../nivel-5/25-store-reducer.html">25 Store e reducer (Flux e Redux)</a>
+  </nav>
+  <span class="eyebrow">10 · Nível 2 · Compor</span>
+  <h1>Facade</h1>
+  <p class="lede">Uma operação de alto nível na frente de um conjunto de subsistemas. Quem chama pede
+    "fechar o pedido" e não precisa saber que isso é reservar estoque, cobrar, gerar etiqueta, emitir nota e mandar
+    e-mail, nem em que ordem, nem o que desfazer quando um passo falha.</p>
+</header>
+
+<section aria-labelledby="sim-h">
+  <span class="eyebrow">Simulador</span>
+  <h2 id="sim-h">Feche pedidos por cada canal e veja o que sobra</h2>
+  <p class="hint">Os caminhos "antes" reproduzem exatamente o código de <code>before/Clients.java</code>; as mensagens são as de <code>Subsystems.log</code>.
+    O estoque e os contadores persistem entre pedidos: o FONE-01 tem 5 unidades. Use "zerar o mundo" para recomeçar.</p>
+  <div class="sim">
+    <div class="toolbar">
+      <div>
+        <span class="group-label">Quem fecha o pedido</span>
+        <div class="seg" role="group" aria-label="Cliente">
+          <button type="button" data-client="web" aria-pressed="false">antes: web</button>
+          <button type="button" data-client="mobile" aria-pressed="true">antes: mobile</button>
+          <button type="button" data-client="admin" aria-pressed="false">antes: admin</button>
+          <button type="button" data-client="facade" aria-pressed="false">depois: fachada</button>
+          <button type="button" data-client="modern" aria-pressed="false">moderno: Outcome</button>
+        </div>
+      </div>
+      <div>
+        <span class="group-label">Cartão</span>
+        <div class="seg" role="group" aria-label="Cartão">
+          <button type="button" data-card="tok_4242" aria-pressed="false">tok_4242 (bom)</button>
+          <button type="button" data-card="tok_0000" aria-pressed="true">tok_0000 (sem saldo)</button>
+        </div>
+      </div>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="sefaz"> SEFAZ fora do ar</label>
+      <label><input type="checkbox" id="smtp"> SMTP fora do ar</label>
+      <label><input type="checkbox" id="addr"> endereço vazio</label>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <button type="button" class="solid" id="go">Fazer pedido: 1× FONE-01, R$ 199,90</button>
+      <button type="button" id="reset">zerar o mundo</button>
+    </div>
+    <div class="board">
+      <div class="card">
+        <h3>Linha do tempo <span id="tlname"></span></h3>
+        <ol class="tl" id="tl" aria-live="polite"></ol>
+        <div class="result" id="result">Escolha um cliente e faça um pedido.</div>
+      </div>
+      <div class="card">
+        <h3>Subsistemas tocados <span>neste pedido</span></h3>
+        <div class="smap" id="smap"></div>
+        <p class="knows" id="knows"></p>
+        <h3>O que sobrou <span>acumulado</span></h3>
+        <div class="counters">
+          <div class="counter" id="c-stuck"><span>unidades presas no estoque</span><strong>0</strong></div>
+          <div class="counter" id="c-orphan"><span>NF-e órfãs (sem pagamento)</span><strong>0</strong></div>
+          <div class="counter" id="c-charged"><span>cobranças sem pedido</span><strong>0</strong></div>
+          <div class="counter" id="c-refund"><span>estornos feitos</span><strong>0</strong></div>
+        </div>
+        <p class="knows">Estoque disponível de FONE-01: <b id="avail">5</b> de 5</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="before-h">
+  <span class="eyebrow">O problema</span>
+  <h2 id="before-h">Antes: cada canal orquestra os cinco subsistemas</h2>
+  <p>Web, app e pedido manual do admin precisam fechar uma venda. Cada um escreveu a sua coreografia.
+    O web acertou. Os outros dois copiaram, e cada cópia errou de um jeito.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">facade/before/Clients.java — mobile</span>
+<pre>w.inventory().reserve(sku, qty);
+String pay;
+<span class="k">try</span> {
+  pay = w.payments().charge(card, cents);
+} <span class="k">catch</span> (IllegalStateException e) {
+<span class="bad">  <span class="k">return</span> "recusado: " + e.getMessage();  <span class="c">// esqueceu o release</span></span>
+}
+String tracking = w.shipping().createLabel(address);
+w.invoicing().issue(pay, cents);
+w.mailer().send(email, "Pedido confirmado, rastreio " + tracking);</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">facade/before/Clients.java — admin</span>
+<pre>w.inventory().reserve(sku, qty);
+<span class="bad">w.invoicing().issue("PAY-" + cents, cents);  <span class="c">// nota antes do pagamento</span></span>
+<span class="k">try</span> {
+  w.payments().charge(card, cents);
+} <span class="k">catch</span> (IllegalStateException e) {
+  w.inventory().release(sku, qty);
+  <span class="k">return</span> "recusado: " + e.getMessage();
+}
+<span class="k">return</span> "ok " + w.shipping().createLabel(address);</pre>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note bad"><h3>Estoque preso</h3><p>Com cartão recusado, o app devolve "recusado" mas a unidade continua reservada. A demo mostra <code>unidades presas no estoque: 1</code>; no simulador, cinco recusas no app esgotam o FONE-01 sem nenhuma venda.</p></div>
+    <div class="note bad"><h3>Nota fiscal órfã</h3><p>O admin emite a NF-e antes de cobrar. Cartão recusado deixa <code>fiscal: NF-e emitida para PAY-9980</code> no log, de uma venda que não aconteceu, e alguém precisa cancelar a nota na SEFAZ.</p></div>
+    <div class="note bad"><h3>Falha depois de cobrar</h3><p>Nenhum dos três trata falha de etiqueta ou de nota: a exceção sobe com o cartão já cobrado e o estoque reservado. Mesmo o web, o "certo", deixa dinheiro capturado sem pedido quando a SEFAZ cai.</p></div>
+    <div class="note warn"><h3>Três lugares para mudar</h3><p>Os três conhecem os cinco subsistemas e a ordem entre eles. "Emitir a nota só depois da etiqueta" é uma mudança em três arquivos, de três times.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="struct-h">
+  <span class="eyebrow">Estrutura</span>
+  <h2 id="struct-h">Clientes falam com a fachada; a fachada fala com os subsistemas</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 380" role="img" aria-labelledby="struct-t">
+        <title id="struct-t">Diagrama de classes: web, mobile e admin dependem de CheckoutFacade, que depende de Inventory, Payments, Shipping, Invoicing e Mailer; o suporte usa Payments direto</title>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker>
+        </defs>
+        <text x="20" y="26" class="t-accent">CLIENTES</text>
+        <rect x="20" y="40" width="150" height="40" rx="8" class="box"/><text x="95" y="65" text-anchor="middle" class="t-title">web</text>
+        <rect x="200" y="40" width="150" height="40" rx="8" class="box"/><text x="275" y="65" text-anchor="middle" class="t-title">mobile</text>
+        <rect x="380" y="40" width="150" height="40" rx="8" class="box"/><text x="455" y="65" text-anchor="middle" class="t-title">admin</text>
+        <rect x="680" y="40" width="200" height="40" rx="8" class="box-soft"/><text x="780" y="58" text-anchor="middle" class="t-title">suporte</text><text x="780" y="73" text-anchor="middle" class="t-small">estorno manual</text>
+        <path d="M95 80 V110 H275" class="edge"/><path d="M455 80 V110 H275" class="edge"/><path d="M275 80 V148" class="edge" marker-end="url(#arr)"/>
+        <rect x="140" y="150" width="270" height="86" rx="8" class="box-accent"/>
+        <text x="275" y="170" text-anchor="middle" class="t-stereo">fachada</text>
+        <text x="275" y="188" text-anchor="middle" class="t-title">CheckoutFacade</text>
+        <line x1="140" y1="198" x2="410" y2="198" class="divider"/>
+        <text x="154" y="220" class="t-mono">+ placeOrder(Order): String</text>
+        <text x="460" y="176" class="t-small">ordem dos passos,</text>
+        <text x="460" y="192" class="t-small">compensações e o que</text>
+        <text x="460" y="208" class="t-small">pode falhar sem desfazer</text>
+        <line x1="20" y1="268" x2="880" y2="268" class="divider"/>
+        <text x="20" y="290" class="t-accent">SUBSISTEMAS</text>
+        <rect x="20" y="300" width="150" height="56" rx="8" class="box"/><text x="95" y="322" text-anchor="middle" class="t-title">Inventory</text><text x="95" y="341" text-anchor="middle" class="t-small">reserve / release</text>
+        <rect x="195" y="300" width="150" height="56" rx="8" class="box"/><text x="270" y="322" text-anchor="middle" class="t-title">Payments</text><text x="270" y="341" text-anchor="middle" class="t-small">charge / refund</text>
+        <rect x="370" y="300" width="150" height="56" rx="8" class="box"/><text x="445" y="322" text-anchor="middle" class="t-title">Shipping</text><text x="445" y="341" text-anchor="middle" class="t-small">createLabel</text>
+        <rect x="545" y="300" width="150" height="56" rx="8" class="box"/><text x="620" y="322" text-anchor="middle" class="t-title">Invoicing</text><text x="620" y="341" text-anchor="middle" class="t-small">issue (SEFAZ)</text>
+        <rect x="720" y="300" width="150" height="56" rx="8" class="box"/><text x="795" y="322" text-anchor="middle" class="t-title">Mailer</text><text x="795" y="341" text-anchor="middle" class="t-small">send</text>
+        <path d="M275 236 V258 H95 V298" class="edge" marker-end="url(#arr)"/>
+        <path d="M270 258 V298" class="edge" marker-end="url(#arr)"/>
+        <path d="M275 258 H445 V298" class="edge" marker-end="url(#arr)"/>
+        <path d="M445 258 H620 V298" class="edge" marker-end="url(#arr)"/>
+        <path d="M620 258 H795 V298" class="edge" marker-end="url(#arr)"/>
+        <path d="M780 80 V240 H300 V296" class="edge-faint" marker-end="url(#arr)"/>
+        <text x="560" y="234" class="t-small">acesso direto continua possível</text>
+      </svg>
+    </div>
+    <figcaption>A fachada não substitui nem esconde à força os subsistemas: o suporte continua chamando <code>Payments.refund</code> direto. Ela oferece o caminho comum, com as regras certas, como o caminho mais fácil.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="flow-h">
+  <span class="eyebrow">Fluxo</span>
+  <h2 id="flow-h">placeOrder e o que desfazer em cada ponto</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 400" role="img" aria-labelledby="flow-t">
+        <title id="flow-t">Sequência de placeOrder: reservar, cobrar (se falhar, liberar), etiqueta e nota (se falhar, estornar e liberar), e-mail (se falhar, agendar nova tentativa)</title>
+        <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker></defs>
+        <rect x="20" y="16" width="130" height="32" rx="6" class="box-accent"/><text x="85" y="37" text-anchor="middle" class="t-title">Fachada</text>
+        <rect x="190" y="16" width="120" height="32" rx="6" class="box"/><text x="250" y="37" text-anchor="middle" class="t-title">Inventory</text>
+        <rect x="340" y="16" width="120" height="32" rx="6" class="box"/><text x="400" y="37" text-anchor="middle" class="t-title">Payments</text>
+        <rect x="490" y="16" width="120" height="32" rx="6" class="box"/><text x="550" y="37" text-anchor="middle" class="t-title">Shipping</text>
+        <rect x="640" y="16" width="120" height="32" rx="6" class="box"/><text x="700" y="37" text-anchor="middle" class="t-title">Invoicing</text>
+        <rect x="780" y="16" width="100" height="32" rx="6" class="box"/><text x="830" y="37" text-anchor="middle" class="t-title">Mailer</text>
+        <line x1="85" y1="48" x2="85" y2="390" class="life"/><line x1="250" y1="48" x2="250" y2="390" class="life"/>
+        <line x1="400" y1="48" x2="400" y2="390" class="life"/><line x1="550" y1="48" x2="550" y2="390" class="life"/>
+        <line x1="700" y1="48" x2="700" y2="390" class="life"/><line x1="830" y1="48" x2="830" y2="390" class="life"/>
+        <path d="M85 72 H242" class="edge" marker-end="url(#a2)"/><text x="165" y="66" text-anchor="middle" class="t-mono">reserve</text>
+        <path d="M85 104 H392" class="edge" marker-end="url(#a2)"/><text x="240" y="98" text-anchor="middle" class="t-mono">charge</text>
+        <rect x="100" y="116" width="330" height="44" rx="6" class="box-bad" opacity="0.9"/>
+        <text x="110" y="132" class="t-bad">recusado →</text>
+        <path d="M200 148 H242" class="edge" marker-end="url(#a2)"/><text x="110" y="152" class="t-mono">release</text>
+        <text x="260" y="152" class="t-small">e devolve "recusado: …"</text>
+        <path d="M85 184 H542" class="edge" marker-end="url(#a2)"/><text x="320" y="178" text-anchor="middle" class="t-mono">createLabel</text>
+        <path d="M85 210 H692" class="edge" marker-end="url(#a2)"/><text x="620" y="204" text-anchor="middle" class="t-mono">issue</text>
+        <rect x="100" y="222" width="560" height="70" rx="6" class="box-bad" opacity="0.9"/>
+        <text x="110" y="240" class="t-bad">etiqueta ou nota falhou (já cobrou) → desfaz na ordem inversa</text>
+        <path d="M120 260 H392" class="edge" marker-end="url(#a2)"/><text x="130" y="256" class="t-mono">1. refund</text>
+        <path d="M120 282 H242" class="edge" marker-end="url(#a2)"/><text x="130" y="278" class="t-mono">2. release</text>
+        <text x="420" y="282" class="t-small">"falhou e foi desfeito: …"</text>
+        <path d="M85 318 H822" class="edge" marker-end="url(#a2)"/><text x="760" y="312" text-anchor="middle" class="t-mono">send</text>
+        <rect x="100" y="330" width="560" height="40" rx="6" class="box-soft"/>
+        <text x="110" y="355" class="t-small">e-mail falhou → não desfaz a venda: registra "agendado para nova tentativa" e devolve "ok …"</text>
+      </svg>
+    </div>
+    <figcaption>Três tipos de falha, três respostas: antes de cobrar é recusa normal; depois de cobrar é compensação em ordem inversa; no e-mail é nova tentativa. Essa decisão é regra de negócio, e agora mora num lugar só. É a mesma ideia da saga orquestrada (<a href="https://flaviolovatti.github.io/system-design-learning/messaging/15-saga.html">Saga (system-design-learning, 15)</a>), dentro de um processo.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="after-h">
+  <span class="eyebrow">Depois</span>
+  <h2 id="after-h">Uma fachada com a coreografia certa</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">facade/after/CheckoutFacade.java</span>
+<pre><span class="k">public</span> String placeOrder(Order o) {
+  w.inventory().reserve(o.sku(), o.qty());
+  String pay;
+  <span class="k">try</span> {
+    pay = w.payments().charge(o.card(), o.cents());
+  } <span class="k">catch</span> (IllegalStateException e) {
+<span class="hl">    w.inventory().release(o.sku(), o.qty());</span>
+    <span class="k">return</span> "recusado: " + e.getMessage();
+  }
+  String tracking;
+  <span class="k">try</span> {
+    tracking = w.shipping().createLabel(o.address());
+    w.invoicing().issue(pay, o.cents());
+  } <span class="k">catch</span> (IllegalStateException e) {  <span class="c">// já cobrou</span>
+<span class="hl">    w.payments().refund(pay);</span>
+<span class="hl">    w.inventory().release(o.sku(), o.qty());</span>
+    <span class="k">return</span> "falhou e foi desfeito: " + e.getMessage();
+  }
+  <span class="k">try</span> {
+    w.mailer().send(o.email(), "Pedido confirmado, rastreio " + tracking);
+  } <span class="k">catch</span> (IllegalStateException e) {  <span class="c">// não desfaz venda</span>
+    Subsystems.log.add("e-mail: falhou (" + e.getMessage()
+        + "), agendado para nova tentativa");
+  }
+  <span class="k">return</span> "ok " + tracking;
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">os três canais, agora</span>
+<pre><span class="c">// web, mobile e admin</span>
+facade.placeOrder(<span class="k">new</span> CheckoutFacade.Order(
+    "FONE-01", 1, 19_990, card, address, email));</pre>
+      <span class="file-tag">saída da demo, cenário 3 (SEFAZ fora do ar)</span>
+<pre>SEFAZ fora do ar: falhou e foi desfeito: SEFAZ indisponível
+  estoque: reservou 1× FONE-01
+  pagamento: capturou R$ 199,90
+  frete: etiqueta gerada para Rua A, 10
+  pagamento: estornou PAY-19990
+  estoque: liberou 1× FONE-01
+  reservadas: 0.</pre>
+      <span class="file-tag">e o acesso direto continua lá</span>
+<pre><span class="c">// suporte: estorno manual, fora do caminho comum</span>
+w.payments().refund("PAY-19990");</pre>
+    </div>
+  </div>
+  <p>A fachada não tem lógica de negócio própria de estoque, pagamento ou nota: cada subsistema continua dono da sua regra.
+    O que ela tem é a <em>orquestração</em>: a ordem, as compensações e a classificação das falhas. Isso é exatamente o que estava duplicado, e errado, nos três canais.</p>
+</section>
+
+<section aria-labelledby="modern-h">
+  <span class="eyebrow">Java moderno</span>
+  <h2 id="modern-h">Resultado selado e passos com compensação</h2>
+  <p>O pacote <code>modern</code> troca duas coisas. O retorno <code>String</code> ("ok …", "recusado: …") vira um tipo selado, e o compilador obriga quem chama a tratar os três casos.
+    E os <code>try</code> aninhados viram uma lista de <code>Step(nome, ação, desfazer)</code>: um passo novo é uma linha.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">facade/modern/Checkout.java</span>
+<pre><span class="k">public sealed interface</span> Outcome {
+  <span class="k">record</span> Placed(String tracking, String invoice) <span class="k">implements</span> Outcome { }
+  <span class="k">record</span> Declined(String reason) <span class="k">implements</span> Outcome { }
+  <span class="k">record</span> RolledBack(String failedStep, List&lt;String&gt; undone)
+      <span class="k">implements</span> Outcome { }
+}
+
+List&lt;Step&gt; steps = List.of(
+  <span class="k">new</span> Step("estoque",   () -> reserve(...), () -> release(...)),
+  <span class="k">new</span> Step("pagamento", () -> pay[0] = charge(...), () -> refund(pay[0])),
+  <span class="k">new</span> Step("frete",     () -> tracking[0] = createLabel(...), () -> { }),
+  <span class="k">new</span> Step("nota fiscal", () -> invoice[0] = issue(...), () -> { }));
+<span class="c">// falhou: desfaz os já feitos, do último para o primeiro.</span>
+<span class="c">// antes de cobrar → Declined; depois → RolledBack</span></pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">quem chama (FacadeDemo, cenário 4)</span>
+<pre>String msg = <span class="k">switch</span> (out) {  <span class="c">// exaustivo</span>
+  <span class="k">case</span> Placed p -> "pedido feito, rastreio " + p.tracking()
+                   + ", nota " + p.invoice();
+  <span class="k">case</span> Declined d -> "recusado: " + d.reason();
+  <span class="k">case</span> RolledBack r -> "falhou em [" + r.failedStep()
+                   + "], desfeitos: " + r.undone();
+};</pre>
+      <span class="file-tag">saída</span>
+<pre>tok_4242 → falhou em [nota fiscal: SEFAZ indisponível],
+           desfeitos: [frete, pagamento, estoque]
+tok_0000 → recusado: cartão recusado: saldo insuficiente
+SEFAZ de volta → Placed[tracking=BR984338, invoice=NFE-19990]</pre>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note ok"><h3>JPMS transforma convenção em regra</h3><p>Num projeto com módulos, o <code>module-info.java</code> exportaria só o pacote da fachada: <code>exports loja.checkout;</code>. Os subsistemas ficam internos, e "não chame <code>Inventory</code> direto" deixa de depender de code review. A exceção do suporte vira um <code>exports … to</code> qualificado.</p></div>
+    <div class="note ok"><h3>Outcome no lugar de exceção</h3><p>Recusa de cartão não é excepcional: é um resultado esperado. Um tipo selado coloca os três desfechos na assinatura, onde a tela que chama não consegue ignorá-los.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="when-h">
+  <span class="eyebrow">Trade-offs</span>
+  <h2 id="when-h">Quando não usar, e os erros comuns</h2>
+  <div class="notes">
+    <div class="note warn"><h3>A fachada que vira God object</h3><p>Começa com <code>placeOrder</code> e em um ano tem cancelar, trocar, devolver, reembolsar parcial, relatório… Divida por caso de uso (<code>CheckoutFacade</code>, <code>ReturnsFacade</code>) e não por "tudo que toca em pedido".</p></div>
+    <div class="note warn"><h3>Fachada que só repassa</h3><p>Se cada método da fachada chama exatamente um método de um subsistema, ela não simplifica nada: é uma camada a mais para manter. O valor está em <em>combinar</em> chamadas com regras.</p></div>
+    <div class="note warn"><h3>Compensação não é transação</h3><p>Entre o <code>charge</code> e o <code>refund</code>, o cliente viu a cobrança no app do banco. E se o processo cair no meio, ninguém compensa: para isso é preciso persistir o progresso (saga com log, execução durável).</p></div>
+    <div class="note ok"><h3>Sinal de que vale a pena</h3><p>Mais de um cliente repete a mesma sequência de chamadas a vários subsistemas, ou as regras de "o que desfazer" estão divergindo entre eles.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="near-h">
+  <span class="eyebrow">Vizinhos</span>
+  <h2 id="near-h">Facade, Adapter, Mediator e API gateway</h2>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Pattern</th><th>Intenção</th><th>Quantos objetos atrás</th><th>Quem conhece quem</th></tr></thead>
+      <tbody>
+        <tr class="us"><td>Facade</td><td>Interface nova, mais simples, para um conjunto de subsistemas.</td><td>Vários.</td><td>Os subsistemas não sabem que a fachada existe.</td></tr>
+        <tr><td><a href="06-adapter.html">Adapter</a></td><td>Fazer uma interface existente caber num contrato que já existe.</td><td>Normalmente um.</td><td>O cliente conhece o alvo; o adaptado não sabe de nada.</td></tr>
+        <tr><td>Mediator</td><td>Coordenar colegas que conversam entre si através dele.</td><td>Vários.</td><td>Os colegas conhecem o mediador e o chamam; a comunicação é nos dois sentidos.</td></tr>
+        <tr><td>API gateway / BFF</td><td>Fachada na borda da rede, para vários serviços (<a href="https://flaviolovatti.github.io/system-design-learning/traffic/93-api-gateway.html">API gateway e BFF (system-design-learning, 93)</a>).</td><td>Vários serviços.</td><td>Mesma ideia, com rede, autenticação e agregação de respostas.</td></tr>
+        <tr><td>Application service (DDD / hexagonal)</td><td>Um caso de uso que orquestra domínio e portas.</td><td>Vários.</td><td>É a fachada da camada de aplicação, com nome de caso de uso.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="mkt-h">
+  <span class="eyebrow">Mercado</span>
+  <h2 id="mkt-h">Como o mercado usa</h2>
+  <p>Fachadas aparecem em três alturas: na biblioteca (uma API simples sobre um protocolo complexo), na aplicação (um serviço de caso de uso que orquestra vários subsistemas) e na borda da rede (API gateway e BFF). Na altura da aplicação, a pergunta que define o desenho é a mesma do exemplo: o que desfazer quando um passo falha, e o que fazer se o processo cair no meio.</p>
+    <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Onde</th><th>Fachada</th><th>O que fica atrás</th></tr></thead>
+      <tbody>
+        <tr><td>JDK</td><td><code>java.net.http.HttpClient</code></td><td>Sockets, TLS, HTTP/2, pool de conexões, redirects</td></tr>
+        <tr><td>JDK</td><td><code>Files.copy</code>, <code>Files.readString</code></td><td>Channels, buffers, charsets, atributos do sistema de arquivos</td></tr>
+        <tr><td>Jakarta</td><td><code>Transport.send</code> (JavaMail)</td><td>Sessão SMTP, autenticação, MIME, conexão</td></tr>
+        <tr><td>Jakarta</td><td><code>FacesContext</code></td><td>Request, response, sessão, árvore de componentes, mensagens</td></tr>
+        <tr><td>Spring</td><td><code>JdbcTemplate</code></td><td>Conexões JDBC, statements, result sets, tradução de exceções</td></tr>
+        <tr><td>Logging</td><td>SLF4J (<em>Simple Logging Facade for Java</em>)</td><td>Logback, Log4j 2, java.util.logging. O nome já diz.</td></tr>
+        <tr><td>AWS SDK</td><td><code>TransferManager</code> / S3 Transfer Manager</td><td>Multipart upload, paralelismo, retries, checksums</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="cases">
+    <div class="case"><span class="who">Spring · JdbcTemplate</span><h3>A fachada de biblioteca</h3>
+      <p><b>Problema:</b> JDBC puro exige abrir conexão, preparar statement, ler o result set, fechar tudo e traduzir <code>SQLException</code>.</p>
+      <p><b>Escolha:</b> <code>jdbcTemplate.query(sql, mapper, args)</code>: uma chamada com a coreografia inteira por trás.</p>
+      <p><b>Por quê:</b> os clientes deixam de repetir a sequência, como os canais do cenário 1.</p>
+      <p><b>Trade-off:</b> a fachada esconde também o que às vezes importa (fetch size, timeout de consulta); quem precisa ajustar recorre às opções avançadas ou ao subsistema.</p></div>
+    <div class="case"><span class="who">AWS SDK · S3 Transfer Manager</span><h3>Um upload, muitas partes</h3>
+      <p><b>Problema:</b> enviar um arquivo de 5 GB exige multipart upload, paralelismo, retries por parte, checksums e abortar o que sobrou se falhar.</p>
+      <p><b>Escolha:</b> <code>transferManager.uploadFile(...)</code> faz tudo isso e devolve um único resultado.</p>
+      <p><b>Por quê:</b> a fachada guarda a regra do "o que desfazer": abortar o multipart se uma parte falhar de vez.</p>
+      <p><b>Trade-off:</b> se o processo morre no meio, as partes já enviadas ficam no bucket, cobradas, até uma regra de ciclo de vida limpá-las; a compensação em memória não sobrevive à queda.</p></div>
+    <div class="case"><span class="who">Application service · checkout</span><h3>A fachada com nome de caso de uso</h3>
+      <p><b>Problema:</b> app, site e televendas repetem estoque, cobrança, etiqueta, nota e e-mail, cada um com uma ordem e um tratamento de falha.</p>
+      <p><b>Escolha:</b> um <code>CheckoutService.placeOrder</code> que orquestra os subsistemas, com transação local e compensações explícitas.</p>
+      <p><b>Por quê:</b> é o <code>CheckoutFacade</code>: a regra "e-mail não desfaz venda" fica num lugar só.</p>
+      <p><b>Trade-off:</b> com subsistemas remotos, a compensação em memória não é suficiente; o progresso precisa ser persistido, o que leva a saga com log ou execução durável (<a href="https://flaviolovatti.github.io/system-design-learning/messaging/15-saga.html">Saga (system-design-learning, 15)</a> e <a href="https://flaviolovatti.github.io/system-design-learning/messaging/82-durable-execution.html">Execução durável (estilo Temporal) (system-design-learning, 82)</a>).</p></div>
+    <div class="case"><span class="who">API gateway · BFF</span><h3>A fachada na borda da rede</h3>
+      <p><b>Problema:</b> o app precisa de dados de cinco serviços para montar uma tela, e cada ida à rede no celular custa caro.</p>
+      <p><b>Escolha:</b> um backend for frontend agrega as chamadas, adapta o formato e expõe um endpoint por tela.</p>
+      <p><b>Por quê:</b> uma chamada do app no lugar de cinco, como o <code>placeOrder</code> no lugar de cinco subsistemas (<a href="https://flaviolovatti.github.io/system-design-learning/traffic/93-api-gateway.html">API gateway e BFF (system-design-learning, 93)</a>).</p>
+      <p><b>Trade-off:</b> o BFF tende a acumular regra de negócio; quando isso acontece, ele vira a fachada-God object da primeira nota.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="cfg-h">
+  <span class="eyebrow">Ferramentas</span>
+  <h2 id="cfg-h">Tecnologias e configurações que importam</h2>
+  <p>As configurações abaixo decidem o que a fachada desfaz, quando os efeitos colaterais saem e quanto ela espera por cada subsistema. Os valores padrão estão indicados só onde são estáveis e bem documentados; versões mudam, então confira a documentação da versão que você usa.</p>
+  <p class="hint">No celular, a tabela rola para o lado dentro do quadro.</p>
+  <div class="table-wrap"><table class="t cfg">
+    <thead><tr><th>ferramenta</th><th>parâmetro</th><th>efeito</th><th>padrão</th><th>armadilha comum</th></tr></thead>
+    <tbody>
+      <tr><td>Spring</td><td class="param"><code>@Transactional(rollbackFor = ...)</code></td><td>quais exceções desfazem a transação da fachada</td><td>só <code>RuntimeException</code> e <code>Error</code></td><td>uma exceção checada do subsistema (<code>PaymentException extends Exception</code>) faz commit do pedido sem pagamento</td></tr>
+      <tr><td>Spring</td><td class="param"><code>TransactionSynchronization.afterCommit</code> · <code>@TransactionalEventListener</code></td><td>efeitos que só saem se o commit passar</td><td>—</td><td>mandar o e-mail dentro da transação e confirmar um pedido que deu rollback</td></tr>
+      <tr><td>Spring</td><td class="param"><code>JdbcTemplate.setQueryTimeout</code> · <code>setFetchSize</code></td><td>prazo das consultas e quantas linhas por ida ao banco</td><td>sem timeout · padrão do driver</td><td>um relatório pela fachada que traz um milhão de linhas de uma vez para a memória</td></tr>
+      <tr><td>Resilience4j</td><td class="param"><code>timelimiter.instances.&lt;nome&gt;.timeoutDuration</code></td><td>prazo por subsistema</td><td>1 s</td><td>um único timeout para a fachada inteira, que deixa um subsistema lento consumir o prazo de todos</td></tr>
+      <tr><td>AWS SDK v2</td><td class="param"><code>S3TransferManager</code> · <code>minimumPartSizeInBytes</code></td><td>tamanho de cada parte do multipart</td><td>8 MB</td><td>partes pequenas demais num arquivo grande passam do limite de 10.000 partes por upload</td></tr>
+      <tr><td>Amazon S3</td><td class="param">lifecycle <code>AbortIncompleteMultipartUpload</code></td><td>remove partes de uploads que nunca terminaram</td><td>sem regra</td><td>sem a regra, quedas no meio do upload deixam partes cobradas para sempre</td></tr>
+      <tr><td>Spring Cloud Gateway</td><td class="param"><code>spring.cloud.gateway.httpclient.response-timeout</code></td><td>prazo das chamadas que a fachada de borda faz</td><td>sem limite</td><td>um serviço lento atrás do gateway prende conexões de todos os clientes</td></tr>
+      <tr><td>Temporal</td><td class="param">saga com compensações registradas no workflow</td><td>compensação que sobrevive a queda do processo</td><td>—</td><td>compensação que não é idempotente e estorna duas vezes depois de um retry</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="tx-h">
+  <span class="eyebrow">Onde aparece</span>
+  <h2 id="tx-h">A fachada de checkout no Spring, na prática</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">CheckoutService.java · ordem, compensação e efeitos depois</span>
+<pre><span class="k">@Transactional</span>(rollbackFor = Exception.<span class="k">class</span>)
+<span class="k">public</span> OrderResult placeOrder(Cart cart) {
+  <span class="k">var</span> reservation = stock.reserve(cart);       <span class="c">// local, desfeito no rollback</span>
+  <span class="k">var</span> charge = payments.charge(cart.total(), cart.idempotencyKey());
+  <span class="k">try</span> {
+    <span class="k">var</span> label = shipping.createLabel(cart);
+    orders.save(Order.paid(cart, charge, label));
+<span class="hl">  } <span class="k">catch</span> (RuntimeException e) {</span>
+<span class="hl">    payments.refund(charge.id());              <span class="c">// remoto: compensar</span></span>
+    <span class="k">throw</span> e;
+  }
+  afterCommit(() -&gt; mail.sendConfirmation(cart));  <span class="c">// e-mail não desfaz venda</span>
+  <span class="k">return</span> OrderResult.ok();
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">afterCommit · o efeito sai só se o commit passar</span>
+<pre><span class="k">static void</span> afterCommit(Runnable r) {
+  TransactionSynchronizationManager.registerSynchronization(
+<span class="hl">      <span class="k">new</span> TransactionSynchronization() {</span>
+<span class="hl">        <span class="k">public void</span> afterCommit() { r.run(); }</span>
+      });
+}</pre>
+      <p class="hint">O estorno em memória cobre a falha da etiqueta, mas não a queda do processo entre a cobrança e o commit. Quando isso importa, o progresso vai para uma tabela (ou um motor de workflow) e um job reconcilia.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="prod-h">
+  <span class="eyebrow">Operação</span>
+  <h2 id="prod-h">Em produção</h2>
+  <div class="notes">
+    <div class="note"><h3>Um span por subsistema</h3><p>Trace a operação da fachada com um span filho por subsistema. Quando o checkout fica lento, o trace mostra em segundos se foi a nota fiscal ou a etiqueta (<a href="https://flaviolovatti.github.io/system-design-learning/observability/56-distributed-tracing.html">Tracing distribuído (system-design-learning, 56)</a>).</p></div>
+    <div class="note"><h3>Classifique cada passo</h3><p>Para cada subsistema, escreva: é local ou remoto, desfaz como, e o que acontece se falhar. A tabela vira a especificação da fachada e o roteiro dos testes.</p></div>
+    <div class="note"><h3>Compensação idempotente</h3><p>O estorno pode ser chamado de novo num retry. Use a mesma chave de idempotência e confira o estado antes de compensar.</p></div>
+    <div class="note"><h3>Reconciliação para o que caiu no meio</h3><p>Um job periódico procura pedidos com cobrança e sem conclusão, e decide: concluir ou estornar. Sem ele, a queda do processo deixa clientes cobrados sem pedido.</p></div>
+    <div class="note"><h3>Divida por caso de uso</h3><p>Quando a fachada passa de meia dúzia de operações sem relação entre si, divida. <code>CheckoutService</code> e <code>ReturnsService</code> evoluem com times e ritmos diferentes.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="iv-h">
+  <span class="eyebrow">Entrevista</span>
+  <h2 id="iv-h">Perguntas que aparecem em entrevista</h2>
+  <div>
+    <h3 class="iv-group">Básicas</h3>
+    <details><summary>Qual a diferença entre Facade e Adapter?</summary><p>O Adapter faz um objeto caber numa interface que <em>já existe</em> (o cliente foi escrito contra ela). A Facade <em>define</em> uma interface nova, mais simples, sobre vários objetos. Adapter é sobre compatibilidade; Facade é sobre simplificação.</p></details>
+    <details><summary>E entre Facade e Mediator?</summary><p>Na Facade a comunicação é de mão única: clientes chamam a fachada, a fachada chama os subsistemas, e os subsistemas não sabem que ela existe. No Mediator, os colegas conhecem o mediador e o avisam dos seus eventos; ele coordena as conversas entre eles.</p></details>
+    <details><summary>A fachada deve impedir acesso direto aos subsistemas?</summary><p>No GoF, não: ela é um atalho, não uma muralha. Na prática, quando a regra importa (como aqui, para não deixar estoque preso), dá para reforçar com visibilidade de pacote ou com JPMS, exportando só a fachada e deixando exceções explícitas.</p></details>
+
+    <h3 class="iv-group">Aprofundamento</h3>
+    <details><summary>Onde fica a regra "e-mail não desfaz venda"?</summary><p>Na fachada, porque é uma regra sobre a <em>combinação</em> dos subsistemas. O <code>Mailer</code> não sabe que existe venda; o <code>Payments</code> não sabe que existe e-mail. Só quem orquestra pode decidir.</p></details>
+    <details><summary>Como testar uma fachada?</summary><p>Com subsistemas falsos que falham sob comando, como os <code>sefazDown</code> e <code>smtpDown</code> desta demo, verificando a sequência de chamadas e compensações. É o teste que mais paga: cada caminho de falha é um teste curto.</p></details>
+    <details><summary>Qual a diferença entre uma fachada e um API gateway?</summary><p>A intenção é a mesma: uma interface simples sobre vários subsistemas. O gateway está na borda da rede e acrescenta preocupações de rede (autenticação, rate limit, roteamento, agregação de respostas HTTP). A fachada de aplicação vive dentro do serviço, com transação e regras de negócio. Regra de negócio no gateway é sinal de fachada no lugar errado.</p></details>
+
+    <h3 class="iv-group">Follow-ups do entrevistador</h3>
+    <details><summary>O cliente foi cobrado, mas o pedido não existe no sistema. A fachada tinha <code>@Transactional</code>. Como?</summary>
+      <p>A cobrança é remota: o rollback do banco não desfaz o que o gateway de pagamento já processou. Ou a exceção era checada e não disparou rollback, ou o processo caiu entre a cobrança e o commit.</p>
+      <p class="fu"><b>Follow-up:</b> "Como garantir que isso se resolve sozinho?" Registrar a intenção de pagamento antes de cobrar e um job de reconciliação que conclui ou estorna cobranças sem pedido.</p>
+      <p class="pit"><b>Erro comum:</b> achar que <code>@Transactional</code> abrange chamadas HTTP.</p></details>
+    <details><summary>Em pico, o checkout passou a levar 12 segundos. Qual dos cinco subsistemas é o culpado?</summary>
+      <p>Não dá para saber sem medir cada um. Um trace com um span por passo mostra o tempo de cada subsistema; métricas de latência por dependência mostram desde quando.</p>
+      <p class="fu"><b>Follow-up:</b> "E se for a nota fiscal, que é lenta mas não precisa ser imediata?" Tirá-la do caminho síncrono: o pedido é confirmado e a nota sai depois, por fila, com retry.</p>
+      <p class="pit"><b>Erro comum:</b> aumentar o timeout da fachada inteira.</p></details>
+    <details><summary>Outro time quer chamar o serviço de estoque direto, sem passar pela fachada. Você bloqueia?</summary>
+      <p>Depende da operação. Consulta de disponibilidade direto no subsistema é razoável. Reservar estoque fora do checkout cria um segundo caminho que não sabe compensar, e aí a fachada deveria ser o único ponto de entrada (ou o subsistema deveria proteger a regra sozinho).</p>
+      <p class="fu"><b>Follow-up:</b> "Como impor isso?" Visibilidade de módulo, regra de arquitetura (fitness function) ou, entre serviços, autorização por cliente.</p>
+      <p class="pit"><b>Erro comum:</b> esconder tudo atrás da fachada e transformá-la em repasse de métodos.</p></details>
+  </div>
+</section>
+
+<section aria-labelledby="run-h">
+  <span class="eyebrow">Rodando o exemplo</span>
+  <h2 id="run-h">Demo em 4 cenários</h2>
+<pre>./mvnw -q compile exec:java -Dexec.args=facade</pre>
+  <ul class="plain">
+    <li><b>Cenário 1</b>: web, mobile e admin com cartão recusado; o app deixa 1 unidade presa, o admin deixa uma NF-e emitida para uma venda que não aconteceu.</li>
+    <li><b>Cenário 2</b>: a fachada com cartão bom e recusado; só a unidade do pedido aprovado fica reservada; o suporte faz um estorno direto em <code>Payments</code>.</li>
+    <li><b>Cenário 3</b>: SEFAZ fora do ar depois de cobrar (estorna e libera, na ordem inversa) e SMTP fora do ar (a venda segue, o e-mail é agendado).</li>
+    <li><b>Cenário 4</b>: a versão com <code>Outcome</code> selado e lista de passos com compensação.</li>
+  </ul>
+  <p class="hint">Código em <code>src/main/java/gof/facade</code>, com os subpacotes <code>before</code>, <code>after</code> e <code>modern</code>.</p>
+  <p class="hint">Para rodar: no IntelliJ, abra <code>src/main/java/gof/facade/FacadeDemo.java</code> e clique em Run. No terminal: <code>./mvnw -q compile exec:java -Dexec.args=10</code>.</p>
+</section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const brl = c => "R$ " + (c / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const SKU = "FONE-01", QTY = 1, CENTS = 19990, STOCK = 5, EMAIL = "ana@x.com";
+  const SUBS = [["inventory", "Inventory"], ["payments", "Payments"], ["shipping", "Shipping"], ["invoicing", "Invoicing"], ["mailer", "Mailer"]];
+  const KNOWS = {
+    web: "O cliente conhece <b>5 subsistemas</b> e a ordem entre eles.",
+    mobile: "O cliente conhece <b>5 subsistemas</b> e a ordem entre eles.",
+    admin: "O cliente conhece <b>4 subsistemas</b> (não manda e-mail) e a ordem entre eles.",
+    facade: "O cliente conhece <b>só a fachada</b>: uma chamada a placeOrder.",
+    modern: "O cliente conhece <b>só o Checkout</b> e trata os 3 casos de Outcome."
+  };
+  const NAMES = { web: "antes: web", mobile: "antes: mobile", admin: "antes: admin", facade: "CheckoutFacade", modern: "modern.Checkout" };
+  let client = "mobile", card = "tok_0000";
+  let reserved = 0;
+  const totals = { stuck: 0, orphan: 0, charged: 0, refund: 0 };
+
+  // String.hashCode do Java, para a etiqueta sair igual à da demo (BR984338 para "Rua A, 10").
+  function javaHash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0; return h; }
+
+  class Fail extends Error { constructor(sub, msg) { super(msg); this.sub = sub; } }
+
+  function run() {
+    const sefaz = $("sefaz").checked, smtp = $("smtp").checked, address = $("addr").checked ? "" : "Rua A, 10";
+    const log = [], touched = new Set(), errSub = new Set();
+    // estado deste pedido, para os contadores
+    const o = { held: false, paid: false, refunded: false, labeled: false, invoiced: false };
+    let compensating = false;
+    const add = (sub, text, cls) => { touched.add(sub); log.push({ text, cls: cls || (compensating ? "comp" : "") }); };
+    const W = {
+      reserve() {
+        touched.add("inventory");
+        if (STOCK - reserved < QTY) { errSub.add("inventory"); throw new Fail("inventory", "sem estoque de " + SKU); }
+        reserved += QTY; o.held = true; add("inventory", "estoque: reservou " + QTY + "× " + SKU);
+      },
+      release() { reserved -= QTY; o.held = false; add("inventory", "estoque: liberou " + QTY + "× " + SKU, "comp"); },
+      charge() {
+        touched.add("payments");
+        if (card.endsWith("0000")) { errSub.add("payments"); throw new Fail("payments", "cartão recusado: saldo insuficiente"); }
+        o.paid = true; add("payments", "pagamento: capturou " + brl(CENTS)); return "PAY-" + CENTS;
+      },
+      refund(id) { o.refunded = true; totals.refund++; add("payments", "pagamento: estornou " + id, "comp"); },
+      label() {
+        touched.add("shipping");
+        if (address.trim() === "") { errSub.add("shipping"); throw new Fail("shipping", "endereço vazio"); }
+        o.labeled = true; add("shipping", "frete: etiqueta gerada para " + address);
+        return "BR" + Math.abs(javaHash(address) % 1000000);
+      },
+      issue(payId) {
+        touched.add("invoicing");
+        if (sefaz) { errSub.add("invoicing"); throw new Fail("invoicing", "SEFAZ indisponível"); }
+        o.invoiced = true; add("invoicing", "fiscal: NF-e emitida para " + payId); return "NFE-" + payId.substring(4);
+      },
+      send(text) {
+        touched.add("mailer");
+        if (smtp) { errSub.add("mailer"); throw new Fail("mailer", "SMTP fora do ar"); }
+        add("mailer", 'e-mail: "' + text + '" para ' + EMAIL);
+      }
+    };
+    const errLine = e => log.push({ text: "✗ " + e.message, cls: "err" });
+    let msg, kind;
+
+    // ---- caminhos idênticos aos de before/Clients.java, after/CheckoutFacade.java e modern/Checkout.java ----
+    function webLike(releaseOnDecline) {
+      W.reserve();
+      let pay;
+      try { pay = W.charge(); }
+      catch (e) { errLine(e); if (releaseOnDecline) W.release(); return "recusado: " + e.message; }
+      const tracking = W.label();
+      W.issue(pay);
+      W.send("Pedido confirmado, rastreio " + tracking);
+      return "ok " + tracking;
+    }
+    function admin() {
+      W.reserve();
+      W.issue("PAY-" + CENTS);
+      try { W.charge(); }
+      catch (e) { errLine(e); W.release(); return "recusado: " + e.message; }
+      return "ok " + W.label();
+    }
+    function facade() {
+      W.reserve();
+      let pay;
+      try { pay = W.charge(); }
+      catch (e) { errLine(e); W.release(); return "recusado: " + e.message; }
+      let tracking;
+      try { tracking = W.label(); W.issue(pay); }
+      catch (e) { errLine(e); compensating = true; W.refund(pay); W.release(); compensating = false; return "falhou e foi desfeito: " + e.message; }
+      try { W.send("Pedido confirmado, rastreio " + tracking); }
+      catch (e) { errLine(e); log.push({ text: "e-mail: falhou (" + e.message + "), agendado para nova tentativa", cls: "info" }); }
+      return "ok " + tracking;
+    }
+    function modern() {
+      const r = { pay: null, tracking: null, invoice: null };
+      const steps = [
+        ["estoque", () => W.reserve(), () => W.release()],
+        ["pagamento", () => { r.pay = W.charge(); }, () => W.refund(r.pay)],
+        ["frete", () => { r.tracking = W.label(); }, () => {}],
+        ["nota fiscal", () => { r.invoice = W.issue(r.pay); }, () => {}]
+      ];
+      const done = [];
+      for (const [name, action, undo] of steps) {
+        try { action(); done.push([name, undo]); }
+        catch (e) {
+          errLine(e);
+          const undone = [];
+          compensating = true;
+          for (let i = done.length - 1; i >= 0; i--) { done[i][1](); undone.push(done[i][0]); }
+          compensating = false;
+          return r.pay === null ? "Declined[reason=" + e.message + "]"
+                                : "RolledBack[failedStep=" + name + ": " + e.message + ", undone=[" + undone.join(", ") + "]]";
+        }
+      }
+      return "Placed[tracking=" + r.tracking + ", invoice=" + r.invoice + "]";
+    }
+
+    try {
+      msg = client === "web" ? webLike(true) : client === "mobile" ? webLike(false) : client === "admin" ? admin() : client === "facade" ? facade() : modern();
+      kind = /^(ok|Placed)/.test(msg) ? "ok" : /^(recusado|Declined)/.test(msg) ? "warn" : "warn";
+    } catch (e) {
+      if (!(e instanceof Fail)) throw e;
+      errLine(e);
+      msg = "💥 exceção não tratada sobe para o cliente: IllegalStateException(\"" + e.message + "\")";
+      kind = "bad";
+    }
+
+    // ---- o que sobrou deste pedido ----
+    const effective = o.paid && !o.refunded && o.labeled && o.invoiced;
+    if (o.held && !effective) totals.stuck += QTY;
+    if (o.invoiced && (!o.paid || o.refunded)) totals.orphan++;
+    if (o.paid && !o.refunded && !effective) totals.charged++;
+    const notes = [];
+    if (o.held && !effective) notes.push("1 unidade ficou presa no estoque");
+    if (o.invoiced && (!o.paid || o.refunded)) notes.push("NF-e emitida sem pagamento");
+    if (o.paid && !o.refunded && !effective) notes.push("cartão cobrado sem pedido");
+    if (notes.length && kind !== "bad") kind = "bad";
+    if (notes.length) msg += "  —  sobrou: " + notes.join(", ");
+    else if (kind === "bad" && effective) msg += "  —  o pedido foi feito, mas o cliente viu erro";
+
+    render(log, msg, kind, touched, errSub);
+  }
+
+  function render(log, msg, kind, touched, errSub) {
+    const tl = $("tl");
+    tl.replaceChildren();
+    (log || []).forEach(l => { const li = document.createElement("li"); if (l.cls) li.className = l.cls; li.textContent = l.text; tl.append(li); });
+    const res = $("result");
+    res.className = "result" + (kind ? " " + kind : "");
+    res.textContent = msg;
+    const map = $("smap");
+    map.replaceChildren();
+    SUBS.forEach(([k, label]) => {
+      const d = document.createElement("div");
+      d.textContent = label;
+      if (errSub && errSub.has(k)) d.className = "err"; else if (touched && touched.has(k)) d.className = "on";
+      map.append(d);
+    });
+    $("knows").innerHTML = KNOWS[client];   // texto fixo, sem dado do usuário
+    $("tlname").textContent = NAMES[client];
+    [["c-stuck", totals.stuck], ["c-orphan", totals.orphan], ["c-charged", totals.charged], ["c-refund", totals.refund]].forEach(([id, v]) => {
+      const el = $(id);
+      el.querySelector("strong").textContent = v;
+      el.classList.toggle("bad", v > 0 && id !== "c-refund");
+      el.classList.toggle("zero", v === 0);
+    });
+    $("avail").textContent = STOCK - reserved;
+  }
+
+  document.querySelectorAll("[data-client]").forEach(b => b.addEventListener("click", () => {
+    client = b.dataset.client;
+    document.querySelectorAll("[data-client]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    render([], "Pronto. Clique em \"Fazer pedido\".", "", null, null);
+  }));
+  document.querySelectorAll("[data-card]").forEach(b => b.addEventListener("click", () => {
+    card = b.dataset.card;
+    document.querySelectorAll("[data-card]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  }));
+  $("go").addEventListener("click", run);
+  $("reset").addEventListener("click", () => {
+    reserved = 0; totals.stuck = totals.orphan = totals.charged = totals.refund = 0;
+    render([], "Mundo zerado: 5 unidades de FONE-01 disponíveis.", "", null, null);
+  });
+  render([], "Escolha um cliente e faça um pedido.", "", null, null);
+})();
+</script>
+</html>

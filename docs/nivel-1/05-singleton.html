@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Singleton</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="../assets/caderno.css">
+<style>
+/* Layout: família visual do caderno, acento violeta para os patterns criacionais (teal = comportamentais, âmbar = estruturais).
+   Ordem das seções em toda página: simulador → o problema (antes) → estrutura → fluxo → depois → Java moderno →
+   quando não usar → vizinhos → onde aparece → entrevista → rodando o exemplo. */
+:root {
+  --bg: #F3F2F8; --surface: #FFFFFF; --fg: #1B1830; --muted: #5E5A78; --line: #DAD6E8;
+  --accent: #7A3FB5; --accent-soft: #EEE4F8;
+  --ok: #1B8656; --ok-soft: #DDF1E6; --warn: #A86A00; --warn-soft: #F8EBCF; --bad: #C13838; --bad-soft: #F8E0E0;
+  --code-bg: #ECEAF3;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #110F1B; --surface: #1A1729; --fg: #E7E4F2; --muted: #A09BB8; --line: #302B45;
+    --accent: #C29BF2; --accent-soft: #2B1F42; --ok: #3EC085; --ok-soft: #12301F;
+    --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #141221;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #110F1B; --surface: #1A1729; --fg: #E7E4F2; --muted: #A09BB8; --line: #302B45;
+  --accent: #C29BF2; --accent-soft: #2B1F42; --ok: #3EC085; --ok-soft: #12301F;
+  --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #141221;
+  color-scheme: dark;
+}
+</style>
+<style>
+/* Extras desta página: as raias do simulador de threads. Só usa variáveis do molde. */
+.lanes { display: flex; flex-direction: column; gap: 5px; position: relative; }
+.lane { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) 4.6em; gap: 8px; align-items: center; font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); }
+.track { position: relative; height: 18px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+.track .seg { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; }
+.seg.check { background: var(--muted); opacity: 0.55; }
+.seg.wait { background: repeating-linear-gradient(45deg, var(--warn) 0 4px, transparent 4px 8px); opacity: 0.8; }
+.seg.build { background: var(--accent); }
+.seg.build.dup { background: var(--bad); }
+.seg.assign { background: var(--fg); }
+.seg.fast { background: var(--ok); }
+.seg.risk { background: var(--warn); }
+.seg.hidden { visibility: hidden; }
+.lane .ret { text-align: right; color: var(--fg); }
+.lane .ret.dup { color: var(--bad); font-weight: 600; }
+.lane .ret.risk { color: var(--warn); font-weight: 600; }
+.playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--fg); opacity: 0.5; pointer-events: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 560px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stat { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 0.75rem; color: var(--muted); }
+.stat strong { font-family: var(--font-mono); font-size: 1.35rem; font-weight: 600; }
+.stat.bad strong { color: var(--bad); } .stat.ok strong { color: var(--ok); } .stat.warn strong { color: var(--warn); }
+.code-mini { font-family: var(--font-mono); font-size: 0.76rem; background: var(--code-bg); border-radius: 8px; padding: 10px 12px; white-space: pre; overflow-x: auto; }
+.testlog { list-style: none; margin: 0; padding: 0; font-family: var(--font-mono); font-size: 0.8rem; display: flex; flex-direction: column; gap: 4px; min-height: 4.5em; }
+.testlog .bad { color: var(--bad); } .testlog .ok { color: var(--ok); }
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <nav class="series" aria-label="Exemplos">
+    <a href="../index.html">índice</a>
+    <a href="01-factory-method.html">01 Factory Method</a>
+    <a href="02-abstract-factory.html">02 Abstract Factory</a>
+    <a href="03-builder.html">03 Builder</a>
+    <a href="04-prototype.html">04 Prototype</a>
+    <a href="05-singleton.html" aria-current="page">05 Singleton</a>
+    <a href="../nivel-2/06-adapter.html">06 Adapter</a>
+    <a href="../nivel-2/07-decorator.html">07 Decorator</a>
+    <a href="../nivel-2/08-proxy.html">08 Proxy</a>
+    <a href="../nivel-2/09-composite.html">09 Composite</a>
+    <a href="../nivel-2/10-facade.html">10 Facade</a>
+    <a href="../nivel-2/11-bridge.html">11 Bridge</a>
+    <a href="../nivel-2/12-flyweight.html">12 Flyweight</a>
+    <a href="../nivel-3/13-strategy.html">13 Strategy</a>
+    <a href="../nivel-3/14-state.html">14 State</a>
+    <a href="../nivel-3/15-command.html">15 Command</a>
+    <a href="../nivel-3/16-template-method.html">16 Template Method</a>
+    <a href="../nivel-3/17-chain-of-responsibility.html">17 Chain of Responsibility</a>
+    <a href="../nivel-3/18-memento.html">18 Memento</a>
+    <a href="../nivel-4/19-observer.html">19 Observer</a>
+    <a href="../nivel-4/20-mediator.html">20 Mediator</a>
+    <a href="../nivel-4/21-iterator.html">21 Iterator</a>
+    <a href="../nivel-4/22-visitor.html">22 Visitor</a>
+    <a href="../nivel-4/23-interpreter.html">23 Interpreter</a>
+    <a href="../nivel-5/24-mvvm.html">24 MVP e MVVM</a>
+    <a href="../nivel-5/25-store-reducer.html">25 Store e reducer (Flux e Redux)</a>
+  </nav>
+  <span class="eyebrow">05 · Nível 1 · Criar</span>
+  <h1>Singleton</h1>
+  <p class="lede">Garante que uma classe tenha uma única instância e oferece um ponto global de acesso a ela.
+    São duas promessas, e só a primeira costuma ser o que se quer. O exemplo mostra a corrida que quebra
+    o singleton ingênuo, as quatro formas corretas em Java e por que, na maioria das vezes, "uma instância"
+    deveria ser uma decisão de quem monta a aplicação, e não da classe.</p>
+</header>
+
+<section aria-labelledby="sim-h">
+  <span class="eyebrow">Simulador</span>
+  <h2 id="sim-h">Várias threads chamam getInstance() ao mesmo tempo</h2>
+  <p class="hint">Cada raia é uma thread. A construção (ler o arquivo, abrir o pool) demora, como os 20 ms do <code>AppConfig</code> da demo.
+    O intercalamento é sorteado com semente fixa: "nova rodada" muda a semente.</p>
+  <div class="sim">
+    <div class="toolbar">
+      <div>
+        <span class="group-label">Implementação</span>
+        <div class="seg" role="group" aria-label="Implementação" id="impls"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="control"><label for="n">Threads <output id="no"></output></label><input id="n" type="range" min="2" max="16" step="1" value="8"></div>
+      <div class="control"><label for="spread">Espalhamento das chegadas <output id="spo"></output></label><input id="spread" type="range" min="0" max="30" step="1" value="6"></div>
+      <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <button type="button" id="run">correr</button>
+        <button type="button" id="reroll">nova rodada</button>
+      </div>
+    </div>
+    <div class="board">
+      <div class="card">
+        <h3>Linha do tempo <span id="seedlbl"></span></h3>
+        <div class="lanes" id="lanes"></div>
+        <div class="legend">
+          <span><i class="sw" style="background:var(--muted);opacity:.55"></i>if (instance == null)</span>
+          <span><i class="sw" style="background:repeating-linear-gradient(45deg,var(--warn) 0 4px,transparent 4px 8px)"></i>esperando lock</span>
+          <span><i class="sw" style="background:var(--accent)"></i>new AppConfig()</span>
+          <span><i class="sw" style="background:var(--bad)"></i>construção duplicada</span>
+          <span><i class="sw" style="background:var(--fg)"></i>instance = …</span>
+          <span><i class="sw" style="background:var(--ok)"></i>retorno rápido</span>
+          <span><i class="sw" style="background:var(--warn)"></i>leu sem barreira</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Resultado <span id="implname"></span></h3>
+        <div class="stats">
+          <div class="stat" id="st-built"><span>construções</span><strong id="v-built">0</strong></div>
+          <div class="stat" id="st-dist"><span>instâncias distintas</span><strong id="v-dist">0</strong></div>
+          <div class="stat warn"><span>ticks no lock</span><strong id="v-wait">0</strong></div>
+          <div class="stat" id="st-risk"><span>leituras em risco</span><strong id="v-risk">0</strong></div>
+        </div>
+        <div class="code-mini" id="code"></div>
+        <div class="verdict" id="verdict"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Estado global nos testes <span>cenário 3 × cenário 4</span></h3>
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Como o serviço obtém o gerador">
+          <button type="button" data-dep="global" aria-pressed="true">IdGenerator.getInstance()</button>
+          <button type="button" data-dep="inject" aria-pressed="false">gerador injetado</button>
+        </div>
+        <button type="button" id="runtests">rodar teste A, depois teste B</button>
+      </div>
+      <ul class="testlog" id="testlog" aria-live="polite"></ul>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="before-h">
+  <span class="eyebrow">O problema</span>
+  <h2 id="before-h">Antes: o singleton de livro, escrito sem pensar em threads</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">singleton/before/AppConfig.java</span>
+<pre><span class="k">public final class</span> AppConfig {
+  <span class="k">private static</span> AppConfig instance;   <span class="c">// sem volatile</span>
+
+  <span class="k">private</span> AppConfig() {
+    constructed.incrementAndGet();
+    Thread.sleep(20);  <span class="c">// ler arquivo, validar, abrir pool...</span>
+  }
+
+  <span class="k">public static</span> AppConfig getInstance() {
+<span class="bad">    <span class="k">if</span> (instance == <span class="k">null</span>) {          <span class="c">// check...</span></span>
+<span class="bad">      instance = <span class="k">new</span> AppConfig();      <span class="c">// ...then act</span></span>
+    }
+    <span class="k">return</span> instance;
+  }
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">saída do cenário 1 da demo (16 threads)</span>
+<pre>rodada 1: construtor rodou 16 vez(es), 16 instância(s) distintas
+rodada 2: construtor rodou 16 vez(es), 14 instância(s) distintas
+rodada 3: construtor rodou 16 vez(es), 15 instância(s) distintas</pre>
+      <span class="file-tag">singleton/before/IdGenerator.java</span>
+<pre><span class="k">public static final class</span> OrderService {
+  <span class="k">public</span> String create() {
+<span class="hl">    <span class="k">return</span> "PED-" + IdGenerator.getInstance().next();</span>
+  }   <span class="c">// dependência escondida</span>
+}
+
+<span class="c">"teste A" espera PED-1 → PED-1</span>
+<span class="c">"teste B" espera PED-1 → PED-2  💥</span></pre>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note bad"><h3>Check-then-act não é atômico</h3><p>Todas as threads passam pelo <code>if</code> antes de alguma atribuir. Cada uma constrói o seu objeto, lê o arquivo de novo e abre o seu pool. O "único" objeto existe em várias cópias.</p></div>
+    <div class="note bad"><h3>Visibilidade, além da corrida</h3><p>Sem <code>volatile</code> nem lock, o Java Memory Model não garante que outra thread veja a escrita, nem que veja o objeto já construído. A referência pode ser publicada antes de o construtor terminar.</p></div>
+    <div class="note bad"><h3>Estado global com outro nome</h3><p>O segundo problema não tem nada a ver com threads. <code>OrderService</code> não declara que usa um gerador. O teste não consegue trocá-lo, e um teste deixa o contador sujo para o próximo.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="struct-h">
+  <span class="eyebrow">Estrutura</span>
+  <h2 id="struct-h">Singleton de classe × singleton por composição</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 360" role="img" aria-labelledby="struct-t">
+        <title id="struct-t">À esquerda, OrderService, ReturnService e o teste chamam IdGenerator.getInstance() diretamente. À direita, a composition root Wiring cria um IdGenerator e o passa pelo construtor de OrderService e ReturnService.</title>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker>
+        </defs>
+        <text x="20" y="24" class="t-accent">SINGLETON DE CLASSE (GoF)</text>
+        <rect x="120" y="44" width="230" height="122" rx="8" class="box-accent"/>
+        <text x="235" y="66" text-anchor="middle" class="t-stereo">«singleton»</text>
+        <text x="235" y="84" text-anchor="middle" class="t-title">IdGenerator</text>
+        <line x1="120" y1="94" x2="350" y2="94" class="divider"/>
+        <text x="132" y="114" class="t-mono">- static INSTANCE</text>
+        <text x="132" y="132" class="t-mono">- IdGenerator()</text>
+        <text x="132" y="150" class="t-mono">+ static getInstance()</text>
+        <rect x="20" y="250" width="130" height="44" rx="8" class="box"/><text x="85" y="277" text-anchor="middle" class="t-title">OrderService</text>
+        <rect x="170" y="250" width="130" height="44" rx="8" class="box"/><text x="235" y="277" text-anchor="middle" class="t-title">ReturnService</text>
+        <rect x="320" y="250" width="110" height="44" rx="8" class="box-bad"/><text x="375" y="277" text-anchor="middle" class="t-title">teste</text>
+        <path d="M85 250 L180 170" class="edge-dash" marker-end="url(#arr)"/>
+        <path d="M235 250 V170" class="edge-dash" marker-end="url(#arr)"/>
+        <path d="M375 250 L295 170" class="edge-dash" marker-end="url(#arr)"/>
+        <text x="235" y="222" text-anchor="middle" class="t-small">getInstance() de dentro dos métodos</text>
+        <text x="225" y="322" text-anchor="middle" class="t-small">a dependência não aparece em nenhuma assinatura;</text>
+        <text x="225" y="338" text-anchor="middle" class="t-small">o teste não tem como pedir outro gerador</text>
+        <line x1="460" y1="20" x2="460" y2="340" class="divider"/>
+        <text x="490" y="24" class="t-accent">SINGLETON POR COMPOSIÇÃO (modern)</text>
+        <rect x="560" y="44" width="250" height="78" rx="8" class="box-accent"/>
+        <text x="685" y="66" text-anchor="middle" class="t-stereo">composition root</text>
+        <text x="685" y="84" text-anchor="middle" class="t-title">Wiring.production()</text>
+        <text x="685" y="106" text-anchor="middle" class="t-mono">shared = new IdGenerator(1)</text>
+        <rect x="590" y="160" width="190" height="44" rx="8" class="box"/><text x="685" y="180" text-anchor="middle" class="t-title">IdGenerator</text><text x="685" y="196" text-anchor="middle" class="t-small">classe comum, construtor público</text>
+        <rect x="490" y="250" width="170" height="44" rx="8" class="box"/><text x="575" y="270" text-anchor="middle" class="t-title">OrderService</text><text x="575" y="286" text-anchor="middle" class="t-mono">(IdGenerator ids)</text>
+        <rect x="700" y="250" width="180" height="44" rx="8" class="box"/><text x="790" y="270" text-anchor="middle" class="t-title">ReturnService</text><text x="790" y="286" text-anchor="middle" class="t-mono">(IdGenerator ids)</text>
+        <path d="M685 122 V158" class="edge" marker-end="url(#arr)"/>
+        <text x="692" y="144" class="t-small">cria uma</text>
+        <path d="M640 204 L590 248" class="edge" marker-end="url(#arr)"/>
+        <path d="M730 204 L780 248" class="edge" marker-end="url(#arr)"/>
+        <text x="685" y="232" text-anchor="middle" class="t-small">passa pelo construtor</text>
+        <text x="685" y="322" text-anchor="middle" class="t-small">uma instância na produção; cada teste</text>
+        <text x="685" y="338" text-anchor="middle" class="t-small">cria a sua com new IdGenerator(1)</text>
+      </svg>
+    </div>
+    <figcaption>À esquerda, a classe garante a unicidade e todo mundo a busca por um método estático: tracejado = acesso global. À direita, a unicidade é uma decisão de quem monta a aplicação, e a dependência aparece no construtor. É o que o escopo singleton do Spring faz: um bean por contêiner, não por JVM.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="flow-h">
+  <span class="eyebrow">Fluxo</span>
+  <h2 id="flow-h">Double-checked locking: por que dois ifs e um volatile</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 300" role="img" aria-labelledby="flow-t">
+        <title id="flow-t">Fluxograma do double-checked locking: lê o campo volátil; se não for nulo, retorna sem lock. Se for nulo, entra no synchronized, lê de novo; se ainda for nulo, constrói e publica com escrita volátil; retorna.</title>
+        <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker></defs>
+        <rect x="20" y="120" width="120" height="44" rx="8" class="box"/><text x="80" y="147" text-anchor="middle" class="t-mono">get()</text>
+        <rect x="180" y="110" width="160" height="64" rx="8" class="box-ok"/>
+        <text x="260" y="134" text-anchor="middle" class="t-mono">local = instance</text>
+        <text x="260" y="152" text-anchor="middle" class="t-small">leitura volátil</text>
+        <text x="260" y="166" text-anchor="middle" class="t-small">local != null ?</text>
+        <path d="M140 142 H178" class="edge" marker-end="url(#a2)"/>
+        <rect x="380" y="20" width="150" height="44" rx="8" class="box-ok"/><text x="455" y="47" text-anchor="middle" class="t-title">return local</text>
+        <path d="M260 110 V42 H378" class="edge" marker-end="url(#a2)"/>
+        <text x="300" y="34" class="t-ok">sim: caminho rápido, sem lock</text>
+        <rect x="380" y="200" width="160" height="64" rx="8" class="box-accent"/>
+        <text x="460" y="224" text-anchor="middle" class="t-mono">synchronized</text>
+        <text x="460" y="242" text-anchor="middle" class="t-mono">local = instance</text>
+        <text x="460" y="256" text-anchor="middle" class="t-small">ainda null ?</text>
+        <path d="M260 174 V232 H378" class="edge" marker-end="url(#a2)"/>
+        <text x="270" y="222" class="t-small">não</text>
+        <rect x="590" y="200" width="170" height="64" rx="8" class="box"/>
+        <text x="675" y="224" text-anchor="middle" class="t-mono">new DoubleChecked()</text>
+        <text x="675" y="242" text-anchor="middle" class="t-mono">instance = local</text>
+        <text x="675" y="256" text-anchor="middle" class="t-small">escrita volátil publica</text>
+        <path d="M540 232 H588" class="edge" marker-end="url(#a2)"/>
+        <text x="548" y="222" class="t-small">sim</text>
+        <rect x="790" y="120" width="96" height="44" rx="8" class="box"/><text x="838" y="147" text-anchor="middle" class="t-title">return</text>
+        <path d="M760 232 H838 V166" class="edge" marker-end="url(#a2)"/>
+        <path d="M460 200 V150 H788" class="edge-faint" marker-end="url(#a2)"/>
+        <text x="560" y="142" class="t-small">não: outra thread construiu enquanto esperávamos o lock</text>
+      </svg>
+    </div>
+    <figcaption>O primeiro <code>if</code> evita o lock depois da inicialização. O segundo evita a construção duplicada por quem esperou o lock. O <code>volatile</code> cria a relação <em>happens-before</em> entre a escrita do construtor e a leitura do caminho rápido. Sem ele, o compilador ou a CPU podem publicar a referência antes de os campos estarem gravados.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="after-h">
+  <span class="eyebrow">Depois</span>
+  <h2 id="after-h">Quatro formas corretas, cada uma com o seu custo</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">singleton/after/Singletons.java — Eager e Holder</span>
+<pre><span class="c">// 1. Eager: a JVM inicializa na carga da classe</span>
+<span class="k">private static final</span> Eager INSTANCE = <span class="k">new</span> Eager();
+<span class="k">public static</span> Eager get() { <span class="k">return</span> INSTANCE; }
+
+<span class="c">// 2. Holder idiom: preguiçoso e sem lock</span>
+<span class="k">private static final class</span> Lazy {
+  <span class="k">static final</span> Holder INSTANCE = <span class="k">new</span> Holder();
+}
+<span class="hl"><span class="k">public static</span> Holder get() { <span class="k">return</span> Lazy.INSTANCE; }</span></pre>
+      <span class="file-tag">4. Enum (Effective Java, item 3)</span>
+<pre><span class="k">public enum</span> EnumSingleton {
+  INSTANCE;
+  <span class="k">private long</span> next = 1;
+  <span class="k">public synchronized long</span> nextId() { <span class="k">return</span> next++; }
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">3. Double-checked locking</span>
+<pre><span class="hl"><span class="k">private static volatile</span> DoubleChecked instance;</span>
+
+<span class="k">public static</span> DoubleChecked get() {
+  DoubleChecked local = instance;     <span class="c">// 1 leitura volátil</span>
+  <span class="k">if</span> (local == <span class="k">null</span>) {
+    <span class="k">synchronized</span> (DoubleChecked.<span class="k">class</span>) {
+      local = instance;
+      <span class="k">if</span> (local == <span class="k">null</span>)
+        instance = local = <span class="k">new</span> DoubleChecked();
+    }
+  }
+  <span class="k">return</span> local;
+}</pre>
+      <span class="file-tag">saída do cenário 2 da demo</span>
+<pre>Eager              construtor rodou 1 vez, instâncias distintas: 1
+Holder idiom       construtor rodou 1 vez, instâncias distintas: 1
+Double-checked     construtor rodou 1 vez, instâncias distintas: 1
+Enum               instâncias distintas: 1
+Holder via setAccessible + newInstance: segunda instância criada? true
+Enum via reflexão: recusado pela JVM (Cannot reflectively create enum objects)</pre>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Forma</th><th>Preguiçoso?</th><th>Custo por chamada</th><th>Reflexão / serialização</th><th>Quando</th></tr></thead>
+      <tbody>
+        <tr><td>Eager</td><td>Na carga da classe, que já é preguiçosa (primeiro uso da classe)</td><td>Nenhum</td><td>Quebra com <code>setAccessible</code>; serializar exige <code>readResolve</code></td><td>Padrão. Quase sempre basta.</td></tr>
+        <tr class="us"><td>Holder idiom</td><td>Sim, no primeiro <code>get()</code></td><td>Nenhum (a carga de classe já é thread-safe)</td><td>Igual ao eager</td><td>A classe tem outros membros estáticos usados antes e a construção é cara.</td></tr>
+        <tr><td>Double-checked</td><td>Sim</td><td>Uma leitura volátil</td><td>Igual ao eager</td><td>Campo de instância preguiçoso (onde o holder não se aplica). Em entrevista.</td></tr>
+        <tr><td>Enum</td><td>Na carga do enum</td><td>Nenhum</td><td>A JVM proíbe; serialização garantida pela especificação</td><td>Quando a unicidade é parte do contrato e não pode ser contornada.</td></tr>
+        <tr><td><code>synchronized</code> no método</td><td>Sim</td><td>Um lock em toda chamada, para sempre</td><td>Igual ao eager</td><td>Correto, mas o simulador mostra a fila que ele cria.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="modern-h">
+  <span class="eyebrow">Java moderno</span>
+  <h2 id="modern-h">Uma instância por decisão, não por classe</h2>
+  <p>O pacote <code>modern</code> separa as duas promessas do Singleton. A unicidade fica com a <em>composition root</em>: o <code>main</code>, ou o contêiner de DI.
+    O acesso global desaparece: quem precisa recebe pelo construtor. E o "criar só na primeira vez" vira um objeto reutilizável, <code>Lazy&lt;T&gt;</code>.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">singleton/modern/App.java</span>
+<pre><span class="k">public static final class</span> OrderService {
+  <span class="k">private final</span> IdGenerator ids;
+<span class="hl">  <span class="k">public</span> OrderService(IdGenerator ids) { <span class="k">this</span>.ids = ids; }</span>
+  <span class="k">public</span> String create() { <span class="k">return</span> "PED-" + ids.next(); }
+}
+
+<span class="k">public record</span> Wiring(OrderService orders, ReturnService returns) {
+  <span class="k">public static</span> Wiring production() {
+    IdGenerator shared = <span class="k">new</span> IdGenerator(1);  <span class="c">// uma para a aplicação</span>
+    <span class="k">return new</span> Wiring(<span class="k">new</span> OrderService(shared),
+                      <span class="k">new</span> ReturnService(shared));
+  }
+}</pre>
+<pre><span class="c">produção: PED-1, DEV-2, PED-3  (o mesmo gerador nos dois serviços)</span>
+<span class="c">teste A: PED-1   teste B: PED-1   (cada teste tem o seu)</span></pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">singleton/modern/Lazy.java</span>
+<pre><span class="k">public final class</span> Lazy&lt;T&gt; <span class="k">implements</span> Supplier&lt;T&gt; {
+  <span class="k">private final</span> Supplier&lt;? <span class="k">extends</span> T&gt; factory;
+  <span class="k">private volatile</span> T value;
+
+  <span class="k">public</span> T get() {
+    T v = value;
+    <span class="k">if</span> (v == <span class="k">null</span>) {
+      <span class="k">synchronized</span> (<span class="k">this</span>) {
+        v = value;
+        <span class="k">if</span> (v == <span class="k">null</span>) value = v = factory.get();
+      }
+    }
+    <span class="k">return</span> v;
+  }
+}
+
+Lazy&lt;String&gt; pool = Lazy.of(() -> "pool de 10 conexões");
+<span class="c">// 16 threads em pool.get(): fábrica rodou 1 vez</span></pre>
+    </div>
+  </div>
+  <p class="hint">O mesmo double-checked locking, agora num lugar só e reutilizável, em vez de copiado em cada classe.
+    O JDK está ganhando isso nativamente: <code>StableValue</code> (JEP 502, renomeado para <code>LazyConstant</code>), ainda em <em>preview</em>,
+    com a vantagem de a JVM tratar o valor como constante depois de inicializado.</p>
+</section>
+
+<section aria-labelledby="when-h">
+  <span class="eyebrow">Trade-offs</span>
+  <h2 id="when-h">Quando não usar, e os erros comuns</h2>
+  <div class="notes">
+    <div class="note bad"><h3>O acesso global é o problema</h3><p>"Só existe um" raramente faz mal. O mal vem de "qualquer um pega de qualquer lugar": dependência escondida, testes acoplados pela ordem e impossibilidade de ter dois (um por tenant, um por teste).</p></div>
+    <div class="note warn"><h3>Um por classloader, não por JVM</h3><p>Num servidor de aplicação, em plugins ou em testes com classloaders isolados, a mesma classe carregada duas vezes tem dois campos estáticos, e portanto dois "singletons".</p></div>
+    <div class="note warn"><h3>Reflexão e serialização</h3><p>Construtor privado não impede <code>setAccessible(true)</code>: a demo cria um segundo <code>Holder</code>. Desserializar cria outra instância, a menos que haja <code>readResolve()</code>. O enum resolve as duas coisas.</p></div>
+    <div class="note warn"><h3>Singleton mutável é estado global</h3><p>Um singleton imutável (<code>Collections.emptyList()</code>) é inofensivo. Um com contador, cache ou configuração alterável vira variável global com sincronização própria.</p></div>
+    <div class="note ok"><h3>Sinal de que vale a pena</h3><p>O recurso é de fato único no processo (<code>Runtime</code>, o console), ou é um valor imutável e caro de criar. Para o resto, uma instância criada no <code>main</code> e passada adiante.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="near-h">
+  <span class="eyebrow">Vizinhos</span>
+  <h2 id="near-h">Parecidos com Singleton, mas com outra intenção</h2>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Pattern</th><th>O que garante</th><th>Diferença</th></tr></thead>
+      <tbody>
+        <tr class="us"><td>Singleton</td><td>Uma instância, acesso global</td><td>A classe controla a própria criação.</td></tr>
+        <tr><td>Monostate</td><td>Muitas instâncias, estado compartilhado (campos estáticos)</td><td>Parece um objeto comum, e por isso esconde ainda melhor o estado global.</td></tr>
+        <tr><td>Service Locator</td><td>Um registro global de onde se busca qualquer dependência</td><td>Generaliza o problema do <code>getInstance()</code> para todas as dependências. Considerado anti-pattern frente a DI.</td></tr>
+        <tr><td>Multiton / registry</td><td>Uma instância por chave (por tenant, por região)</td><td>Singleton com um <code>Map</code>. Mesmos cuidados de concorrência (<code>computeIfAbsent</code>).</td></tr>
+        <tr><td>Flyweight</td><td>Instâncias compartilhadas para valores iguais</td><td>Muitas instâncias, uma por valor, imutáveis. <code>Integer.valueOf</code>, o cache de <code>Money</code> no <a href="01-factory-method.html">01</a>.</td></tr>
+        <tr><td>Object pool</td><td>Um conjunto limitado de instâncias reaproveitadas</td><td>O pool costuma ser único; os objetos dele, não. Veja o <a href="https://flaviolovatti.github.io/system-design-learning/traffic/69-connection-pooling.html">Connection pooling e head-of-line blocking (system-design-learning, 69)</a>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="mkt-h">
+  <span class="eyebrow">Mercado</span>
+  <h2 id="mkt-h">Como o mercado usa</h2>
+  <p>Em código de aplicação moderno, "uma instância" é quase sempre decisão do contêiner de injeção, não da classe. O Singleton de classe sobrevive em recursos realmente únicos do processo. E existe um terceiro caso, que é o que mais quebra em produção: o que precisa ser único <em>no cluster</em>, quando o serviço roda com várias réplicas.</p>
+    <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Onde</th><th>O quê</th><th>Observação</th></tr></thead>
+      <tbody>
+        <tr><td>JDK</td><td><code>Runtime.getRuntime()</code></td><td>O caso clássico: o processo é um só.</td></tr>
+        <tr><td>JDK</td><td><code>System.console()</code>, <code>Desktop.getDesktop()</code></td><td>Recursos únicos do ambiente.</td></tr>
+        <tr><td>JDK</td><td><code>LogManager.getLogManager()</code> (java.util.logging)</td><td>E a fonte de muita dor com classloaders em servidores de aplicação.</td></tr>
+        <tr><td>JDK</td><td><code>Collections.emptyList()</code>, <code>EMPTY_LIST</code></td><td>Imutável: singleton inofensivo.</td></tr>
+        <tr><td>Java</td><td>Constantes de <code>enum</code></td><td>Cada constante é um singleton garantido pela JVM.</td></tr>
+        <tr><td>Spring</td><td>Escopo padrão dos beans (<code>singleton</code>)</td><td>Um por <code>ApplicationContext</code>, injetado. Unicidade sem acesso global.</td></tr>
+        <tr><td>Kotlin</td><td><code>object</code></td><td>Singleton na linguagem, compilado como eager com inicialização na carga da classe.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="cases">
+    <div class="case"><span class="who">Spring · escopo singleton</span><h3>Unicidade sem acesso global</h3>
+      <p><b>Problema:</b> serviços, repositórios e clientes que devem existir uma vez, sem que cada classe chame <code>getInstance()</code>.</p>
+      <p><b>Escolha:</b> o escopo padrão dos beans é <code>singleton</code>: um por <code>ApplicationContext</code>, entregue por injeção.</p>
+      <p><b>Por quê:</b> é o "uma instância por decisão" do pacote <code>modern</code>: os testes criam outro contexto, ou outro objeto, sem truque.</p>
+      <p><b>Trade-off:</b> o bean é compartilhado por todas as threads; um campo mutável nele é estado global com outro nome.</p></div>
+    <div class="case"><span class="who">Effective Java · enum singleton</span><h3>A forma que a JVM garante</h3>
+      <p><b>Problema:</b> singleton de classe que resista a reflexão e desserialização.</p>
+      <p><b>Escolha:</b> <code>enum Config { INSTANCE; ... }</code>: a JVM garante uma instância por classloader, e serialização e reflexão não criam outra.</p>
+      <p><b>Por quê:</b> resolve os dois ataques que a demo mostra contra o construtor privado.</p>
+      <p><b>Trade-off:</b> não pode estender outra classe, é inicializado na carga da classe, e continua sendo acesso global.</p></div>
+    <div class="case"><span class="who">ShedLock · Quartz em cluster</span><h3>O "singleton" que precisa valer no cluster</h3>
+      <p><b>Problema:</b> um job agendado (fechar faturas à meia-noite) roda em cada uma das 6 réplicas do serviço.</p>
+      <p><b>Escolha:</b> antes de rodar, cada réplica tenta pegar um lock numa tabela ou no Redis; só quem pega executa, com prazo máximo de posse.</p>
+      <p><b>Por quê:</b> nenhum singleton de JVM resolve isso: cada réplica tem o seu.</p>
+      <p><b>Trade-off:</b> se o job demora mais que o prazo do lock, outra réplica pega o lock e roda em paralelo; o prazo precisa ser maior que a execução mais lenta (<a href="https://flaviolovatti.github.io/system-design-learning/partitioning/12-distributed-lock.html">Lock distribuído (system-design-learning, 12)</a>).</p></div>
+    <div class="case"><span class="who">Kubernetes · leader election</span><h3>Uma réplica ativa por vez</h3>
+      <p><b>Problema:</b> controladores e consumidores que só podem ter um ativo, mas precisam de outro pronto para assumir.</p>
+      <p><b>Escolha:</b> as réplicas disputam um objeto <code>Lease</code>; quem o renova é o líder, e as outras esperam.</p>
+      <p><b>Por quê:</b> unicidade com alta disponibilidade, o que um singleton numa máquina só não oferece.</p>
+      <p><b>Trade-off:</b> numa pausa longa de GC, o antigo líder pode achar que ainda lidera enquanto outro já assumiu; ações críticas precisam de fencing token.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="cfg-h">
+  <span class="eyebrow">Ferramentas</span>
+  <h2 id="cfg-h">Tecnologias e configurações que importam</h2>
+  <p>As configurações abaixo decidem quando a instância nasce, em quantos lugares ela existe e quem pode executá-la ao mesmo tempo. Os valores padrão estão indicados só onde são estáveis e bem documentados; versões mudam, então confira a documentação da versão que você usa.</p>
+  <p class="hint">No celular, a tabela rola para o lado dentro do quadro.</p>
+  <div class="table-wrap"><table class="t cfg">
+    <thead><tr><th>ferramenta</th><th>parâmetro</th><th>efeito</th><th>padrão</th><th>armadilha comum</th></tr></thead>
+    <tbody>
+      <tr><td>Spring</td><td class="param"><code>@Scope</code></td><td>uma instância por contexto ou outra política</td><td><code>singleton</code></td><td>guardar estado de requisição num campo do bean singleton</td></tr>
+      <tr><td>Spring Boot</td><td class="param"><code>spring.main.lazy-initialization</code> · <code>@Lazy</code></td><td>cria os beans na primeira vez que são usados</td><td><code>false</code> (eager)</td><td>com lazy, um erro de configuração aparece na primeira requisição em vez de no deploy</td></tr>
+      <tr><td>Spring</td><td class="param"><code>@Scheduled</code></td><td>agenda um método</td><td>roda em toda instância</td><td>com 6 réplicas, o job da meia-noite roda 6 vezes</td></tr>
+      <tr><td>ShedLock</td><td class="param"><code>@SchedulerLock(name, lockAtMostFor, lockAtLeastFor)</code></td><td>garante uma execução por vez no cluster</td><td>—</td><td><code>lockAtMostFor</code> menor que a execução mais longa: o lock expira e outra réplica começa junto</td></tr>
+      <tr><td>Quartz</td><td class="param"><code>org.quartz.jobStore.isClustered</code></td><td>coordena os nós pelo banco para cada disparo rodar uma vez</td><td><code>false</code></td><td>relógios dos nós desalinhados; o Quartz em cluster depende de horário sincronizado</td></tr>
+      <tr><td>Guice</td><td class="param"><code>@Singleton</code> · <code>asEagerSingleton()</code> · <code>Stage.PRODUCTION</code></td><td>uma instância por injector, preguiçosa ou na subida</td><td>em <code>PRODUCTION</code>, singletons são criados na subida</td><td>em desenvolvimento os singletons são preguiçosos, e um erro só aparece em produção, na subida</td></tr>
+      <tr><td>Kubernetes</td><td class="param"><code>Lease</code> · <code>leaseDurationSeconds</code> · <code>renewDeadline</code></td><td>quanto tempo o líder vale sem renovar</td><td>depende do cliente</td><td>prazo curto demais troca de líder a cada pico de latência; longo demais deixa o sistema sem líder por muito tempo</td></tr>
+      <tr><td>JDK</td><td class="param"><code>volatile</code> no double-checked locking</td><td>publicação segura da instância criada</td><td>—</td><td>sem <code>volatile</code>, outra thread pode ver o objeto antes de o construtor terminar (cenário 2)</td></tr>
+      <tr><td>JDK</td><td class="param"><code>readResolve()</code></td><td>desserialização devolve a instância existente</td><td>—</td><td>sem ele, desserializar cria um segundo "singleton"</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="cluster-h">
+  <span class="eyebrow">Onde aparece</span>
+  <h2 id="cluster-h">Um por cluster, na prática</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">SchedulingConfig.java · ShedLock com tabela no banco</span>
+<pre><span class="k">@Configuration</span>
+<span class="k">@EnableScheduling</span>
+<span class="hl"><span class="k">@EnableSchedulerLock</span>(defaultLockAtMostFor = <span class="c">"PT30M"</span>)</span>
+<span class="k">class</span> SchedulingConfig {
+  <span class="k">@Bean</span>
+  LockProvider lockProvider(DataSource ds) {
+    <span class="k">return new</span> JdbcTemplateLockProvider(
+        JdbcTemplateLockProvider.Configuration.builder()
+            .withJdbcTemplate(<span class="k">new</span> JdbcTemplate(ds))
+            .usingDbTime()
+            .build());
+  }
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">InvoiceJob.java · roda em uma réplica por vez</span>
+<pre><span class="k">@Component</span>
+<span class="k">class</span> InvoiceJob {
+  <span class="k">@Scheduled</span>(cron = <span class="c">"0 0 0 * * *"</span>, zone = <span class="c">"America/Sao_Paulo"</span>)
+<span class="hl">  <span class="k">@SchedulerLock</span>(name = <span class="c">"close-invoices"</span>,</span>
+<span class="hl">                 lockAtMostFor = <span class="c">"PT2H"</span>, lockAtLeastFor = <span class="c">"PT5M"</span>)</span>
+  <span class="k">void</span> closeInvoices() {
+    invoices.closeAllDue();   <span class="c">// idempotente mesmo assim</span>
+  }
+}</pre>
+      <p class="hint"><code>usingDbTime()</code> usa o relógio do banco, e não o de cada réplica. <code>lockAtLeastFor</code> impede que uma réplica com relógio adiantado rode o mesmo disparo logo depois.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="prod-h">
+  <span class="eyebrow">Operação</span>
+  <h2 id="prod-h">Em produção</h2>
+  <div class="notes">
+    <div class="note"><h3>Pergunte "único onde?"</h3><p>Na JVM, no contexto do Spring, no pod, no cluster ou na região? Cada resposta tem uma ferramenta diferente, e o singleton de classe só responde a primeira.</p></div>
+    <div class="note"><h3>Singleton sem estado mutável</h3><p>Beans compartilhados devem ser sem estado ou ter estado thread-safe documentado. Contadores e caches dentro deles precisam de estruturas concorrentes e de limite de tamanho.</p></div>
+    <div class="note"><h3>Job em cluster ainda precisa ser idempotente</h3><p>Lock distribuído reduz execuções duplicadas, mas não as elimina (lock expirado, pausa de GC). O job precisa tolerar rodar duas vezes sem cobrar ou faturar em dobro.</p></div>
+    <div class="note"><h3>Cuidado ao escalar horizontalmente</h3><p>Ao passar de 1 para N réplicas, revise todo <code>@Scheduled</code>, todo cache local e todo contador em memória: o que era "o único" passou a ser "um de N".</p></div>
+    <div class="note"><h3>Crie na subida o que é caro e obrigatório</h3><p>Inicialização eager faz o deploy falhar se a configuração estiver errada. Deixe lazy só o que é opcional ou raramente usado.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="iv-h">
+  <span class="eyebrow">Entrevista</span>
+  <h2 id="iv-h">Perguntas que aparecem em entrevista</h2>
+  <div>
+    <h3 class="iv-group">Básicas</h3>
+    <details><summary>Escreva um singleton thread-safe e preguiçoso.</summary><p>A resposta curta é o holder idiom: uma classe interna estática com o campo <code>static final</code>. A JVM só carrega a classe interna no primeiro <code>get()</code>, e a inicialização de classe já é serializada pela JVM, então não há lock no caminho comum. Se pedirem double-checked locking, o ponto obrigatório é o <code>volatile</code>.</p></details>
+    <details><summary>Por que muita gente considera Singleton um anti-pattern?</summary><p>Por causa da segunda metade da definição: o acesso global. Ele esconde dependências, acopla testes pela ordem de execução (PED-1 × PED-2 na demo) e impede ter duas instâncias quando o requisito muda (multi-tenant, testes em paralelo). A alternativa é manter "uma instância" como decisão da composition root e injetar.</p></details>
+    <details><summary>Eager ou lazy?</summary><p>Quase sempre eager. A carga de classe em Java já é preguiçosa: o campo <code>static final</code> só é inicializado no primeiro uso da classe. Lazy explícito só se justifica quando a classe tem outros membros estáticos usados antes e a construção é cara, ou quando ela pode falhar e você quer controlar quando.</p></details>
+
+    <h3 class="iv-group">Aprofundamento</h3>
+    <details><summary>Por que o double-checked locking sem volatile está errado?</summary><p>A atribuição <code>instance = new X()</code> não é atômica do ponto de vista de outra thread. Sem uma relação happens-before, a escrita da referência pode ficar visível antes das escritas dos campos feitas no construtor. Outra thread passa pelo primeiro <code>if</code>, vê a referência não nula e usa um objeto pela metade. O <code>volatile</code> (desde o Java 5) proíbe esse reordenamento.</p></details>
+    <details><summary>Como quebrar um singleton? E como proteger?</summary><p>Por reflexão (<code>setAccessible</code> no construtor privado), por serialização (desserializar cria outra instância), por clonagem, se a classe for <code>Cloneable</code>, e por classloaders diferentes. Enum resolve reflexão e serialização. Para classloaders não há proteção: a unicidade é por classloader.</p></details>
+    <details><summary>Qual a diferença entre um singleton de classe e um bean singleton do Spring?</summary><p>O de classe controla a própria criação e oferece acesso global (<code>getInstance()</code>); é um por classloader. O bean é um por <code>ApplicationContext</code>, criado pelo contêiner e entregue por injeção: a classe nem sabe que é única, e um teste pode criar outra instância com <code>new</code>.</p></details>
+
+    <h3 class="iv-group">Follow-ups do entrevistador</h3>
+    <details><summary>Escalamos o serviço para 4 réplicas e os clientes receberam o e-mail de fatura 4 vezes. O que aconteceu?</summary>
+      <p>O job <code>@Scheduled</code> roda em cada instância. Antes havia uma réplica, e o "único" era por acaso. Agora cada réplica dispara o mesmo envio.</p>
+      <p class="fu"><b>Follow-up:</b> "Lock distribuído resolve?" Reduz para uma execução por vez, mas o envio também precisa ser idempotente: marcar cada fatura como enviada e conferir antes de enviar.</p>
+      <p class="pit"><b>Erro comum:</b> deixar o job ligado só numa réplica por variável de ambiente, e ficar sem job quando ela cai.</p></details>
+    <details><summary>Num servidor de aplicação com dois WARs, o "singleton" de configuração tem valores diferentes em cada um. Bug do Java?</summary>
+      <p>Não: cada WAR tem o seu classloader, e a mesma classe carregada duas vezes tem dois campos estáticos. O singleton de classe é único por classloader, não por JVM.</p>
+      <p class="fu"><b>Follow-up:</b> "E se precisarem compartilhar?" A classe vai para um classloader pai (a biblioteca do servidor), com o cuidado de que ela não guarde referências a classes de cada aplicação, ou o redeploy vaza memória.</p>
+      <p class="pit"><b>Erro comum:</b> trocar para <code>System.setProperty</code> como "singleton global".</p></details>
+    <details><summary>O teste A passa sozinho, o teste B passa sozinho, mas juntos o B falha. Os dois usam <code>Config.getInstance()</code>. Por quê?</summary>
+      <p>O singleton guarda estado entre testes: o A alterou a configuração e o B herdou. A ordem dos testes passou a importar, que é o sintoma clássico de estado global.</p>
+      <p class="fu"><b>Follow-up:</b> "Um método <code>reset()</code> para testes resolve?" Resolve o sintoma; o desenho certo é receber a configuração por parâmetro ou injeção, e cada teste montar a sua.</p>
+      <p class="pit"><b>Erro comum:</b> rodar os testes em uma ordem fixa para o problema sumir.</p></details>
+  </div>
+</section>
+
+<section aria-labelledby="run-h">
+  <span class="eyebrow">Rodando o exemplo</span>
+  <h2 id="run-h">Demo em 4 cenários</h2>
+<pre>./mvnw -q compile exec:java -Dexec.args=singleton</pre>
+  <ul class="plain">
+    <li><b>Cenário 1</b>: 16 threads chamam o <code>AppConfig.getInstance()</code> ingênuo ao mesmo tempo, em três rodadas. O construtor roda 16 vezes.</li>
+    <li><b>Cenário 2</b>: eager, holder, double-checked e enum sob a mesma corrida, com uma instância em cada. Depois, a reflexão cria um segundo <code>Holder</code> e é recusada pelo enum.</li>
+    <li><b>Cenário 3</b>: <code>OrderService</code> com <code>IdGenerator.getInstance()</code> escondido; o "teste B" recebe PED-2 porque o A rodou antes.</li>
+    <li><b>Cenário 4</b>: a composition root com um gerador compartilhado na produção, um por teste, e <code>Lazy&lt;T&gt;</code> sob 16 threads.</li>
+  </ul>
+  <p class="hint">Código em <code>src/main/java/gof/singleton</code>, com os subpacotes <code>before</code>, <code>after</code> e <code>modern</code>.</p>
+  <p class="hint">Para rodar: no IntelliJ, abra <code>src/main/java/gof/singleton/SingletonDemo.java</code> e clique em Run. No terminal: <code>./mvnw -q compile exec:java -Dexec.args=05</code>.</p>
+</section>
+</main>
+
+<script>
+(() => {
+  const IMPLS = {
+    naive:  { label: "ingênuo", code: "if (instance == null)\n  instance = new AppConfig();\nreturn instance;" },
+    sync:   { label: "synchronized no método", code: "static synchronized AppConfig getInstance() {\n  if (instance == null) instance = new AppConfig();\n  return instance;\n}" },
+    dclnv:  { label: "double-checked sem volatile", code: "private static AppConfig instance;   // sem volatile\nif (instance == null)\n  synchronized (AppConfig.class) {\n    if (instance == null) instance = new AppConfig();\n  }\nreturn instance;" },
+    dcl:    { label: "double-checked com volatile", code: "private static volatile AppConfig instance;\nAppConfig local = instance;\nif (local == null)\n  synchronized (AppConfig.class) { ...mesmo de antes... }\nreturn local;" },
+    holder: { label: "holder idiom", code: "private static final class Lazy {\n  static final AppConfig INSTANCE = new AppConfig();\n}\nreturn Lazy.INSTANCE;   // a JVM serializa a carga da classe" },
+    enum:   { label: "enum", code: "enum AppConfig { INSTANCE; ... }\nreturn AppConfig.INSTANCE;   // inicializado na carga do enum" },
+  };
+  const BUILD = 8, CHECK = 1, ASSIGN = 1, LOCKOP = 1;
+  let impl = "naive", seed = 1, anim = null;
+  const $ = id => document.getElementById(id);
+
+  function rng(a) {
+    return () => {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Cada thread vira uma lista de segmentos {from, to, kind} e um rótulo de retorno.
+  function simulate(n, spread) {
+    const r = rng(seed * 7919 + n * 31 + spread);
+    const arrivals = Array.from({ length: n }, () => Math.floor(r() * (spread + 1))).sort((a, b) => a - b);
+    const lanes = arrivals.map((a, i) => ({ id: i + 1, segs: [], ret: "", cls: "" }));
+    let T = Infinity;               // instante em que instance passa a ser visível
+    let built = 0, waits = 0, risk = 0, lockFree = 0, buildStart = Infinity, instId = 0;
+    const ids = new Set();
+    const newInstance = () => { built++; instId++; return "#" + instId; };
+
+    lanes.forEach((L, i) => {
+      const a = arrivals[i];
+      const s = L.segs;
+      if (impl === "naive") {
+        s.push({ from: a, to: a + CHECK, kind: "check" });
+        if (a + CHECK <= T) {
+          const id = newInstance();
+          s.push({ from: a + CHECK, to: a + CHECK + BUILD, kind: built > 1 ? "build dup" : "build" });
+          s.push({ from: a + CHECK + BUILD, to: a + CHECK + BUILD + ASSIGN, kind: "assign" });
+          T = Math.min(T, a + CHECK + BUILD + ASSIGN);
+          L.ret = id; L.cls = built > 1 ? "dup" : ""; ids.add(id);
+        } else {
+          L.ret = "#1"; ids.add("#1");
+        }
+      } else if (impl === "sync") {
+        const acq = Math.max(a, lockFree);
+        if (acq > a) { s.push({ from: a, to: acq, kind: "wait" }); waits += acq - a; }
+        s.push({ from: acq, to: acq + CHECK, kind: "check" });
+        let end = acq + CHECK;
+        if (built === 0) {
+          const id = newInstance();
+          s.push({ from: end, to: end + BUILD, kind: "build" });
+          s.push({ from: end + BUILD, to: end + BUILD + ASSIGN, kind: "assign" });
+          end += BUILD + ASSIGN;
+        }
+        end += LOCKOP;
+        lockFree = end;
+        L.ret = "#1"; ids.add("#1");
+      } else if (impl === "dcl" || impl === "dclnv") {
+        s.push({ from: a, to: a + CHECK, kind: "check" });
+        if (a + CHECK > T) {
+          s.push({ from: a + CHECK, to: a + CHECK + 0.6, kind: "fast" });
+          L.ret = "#1"; ids.add("#1");
+        } else if (impl === "dclnv" && built > 0 && a + CHECK > buildStart) {
+          // sem volatile, a referência pode ter sido publicada antes de o construtor terminar
+          risk++;
+          s.push({ from: a + CHECK, to: a + CHECK + 0.6, kind: "risk" });
+          L.ret = "#1 ?"; L.cls = "risk"; ids.add("#1");
+        } else {
+          const acq = Math.max(a + CHECK, lockFree);
+          if (acq > a + CHECK) { s.push({ from: a + CHECK, to: acq, kind: "wait" }); waits += acq - (a + CHECK); }
+          s.push({ from: acq, to: acq + CHECK, kind: "check" });
+          let end = acq + CHECK;
+          if (built === 0) {
+            newInstance();
+            buildStart = end;
+            s.push({ from: end, to: end + BUILD, kind: "build" });
+            s.push({ from: end + BUILD, to: end + BUILD + ASSIGN, kind: "assign" });
+            end += BUILD + ASSIGN;
+            T = end;
+          }
+          lockFree = end + LOCKOP;
+          L.ret = "#1"; ids.add("#1");
+        }
+      } else { // holder / enum: inicialização de classe serializada pela JVM
+        if (built === 0) {
+          newInstance();
+          s.push({ from: a, to: a + BUILD, kind: "build" });
+          s.push({ from: a + BUILD, to: a + BUILD + ASSIGN, kind: "assign" });
+          T = a + BUILD + ASSIGN;
+        } else if (a < T) {
+          s.push({ from: a, to: T, kind: "wait" }); waits += T - a;
+          s.push({ from: T, to: T + 0.6, kind: "fast" });
+        } else {
+          s.push({ from: a, to: a + 0.6, kind: "fast" });
+        }
+        L.ret = "#1"; ids.add("#1");
+      }
+    });
+    const tmax = Math.max(...lanes.flatMap(L => L.segs.map(x => x.to))) + 1;
+    return { lanes, built, distinct: ids.size, waits: Math.round(waits), risk, tmax };
+  }
+
+  function render(animate) {
+    const n = +$("n").value, spread = +$("spread").value;
+    $("no").textContent = n;
+    $("spo").textContent = spread === 0 ? "todas juntas" : "0–" + spread + " ticks";
+    $("seedlbl").textContent = "rodada " + seed;
+    $("implname").textContent = IMPLS[impl].label;
+    $("code").textContent = IMPLS[impl].code;
+    const res = simulate(n, spread);
+    const box = $("lanes");
+    box.replaceChildren();
+    const segEls = [];
+    res.lanes.forEach(L => {
+      const row = document.createElement("div"); row.className = "lane";
+      const name = document.createElement("span"); name.textContent = "T" + L.id;
+      const track = document.createElement("div"); track.className = "track";
+      L.segs.forEach(sg => {
+        const d = document.createElement("i");
+        d.className = "seg " + sg.kind;
+        d.style.left = (sg.from / res.tmax * 100) + "%";
+        d.style.width = Math.max(0.8, (sg.to - sg.from) / res.tmax * 100) + "%";
+        track.append(d);
+        segEls.push({ el: d, from: sg.from });
+      });
+      const ret = document.createElement("span"); ret.className = "ret " + L.cls; ret.textContent = "→ " + L.ret;
+      row.append(name, track, ret);
+      box.append(row);
+    });
+    $("v-built").textContent = res.built;
+    $("v-dist").textContent = res.distinct;
+    $("v-wait").textContent = res.waits;
+    $("v-risk").textContent = res.risk;
+    $("st-built").className = "stat " + (res.built > 1 ? "bad" : "ok");
+    $("st-dist").className = "stat " + (res.distinct > 1 ? "bad" : "ok");
+    $("st-risk").className = "stat " + (res.risk > 0 ? "warn" : "");
+    const v = $("verdict");
+    if (impl === "naive") {
+      v.className = "verdict " + (res.built > 1 ? "bad" : "");
+      v.textContent = res.built > 1
+        ? res.built + " threads passaram pelo if antes da primeira atribuição. Cada uma construiu o seu AppConfig."
+        : "Nesta rodada as chegadas ficaram espaçadas e só uma construiu. Diminua o espalhamento: a corrida continua lá.";
+    } else if (impl === "sync") {
+      v.className = "verdict";
+      v.textContent = "Correto, mas toda chamada pega o lock, inclusive depois de pronto: " + res.waits + " ticks de fila. Em produção, getInstance() chamado a cada requisição vira gargalo.";
+    } else if (impl === "dclnv") {
+      v.className = "verdict " + (res.risk > 0 ? "bad" : "");
+      v.textContent = res.risk > 0
+        ? res.risk + " thread(s) leram o campo durante a construção. Sem volatile, a referência pode ser publicada antes dos campos: essas threads poderiam usar um objeto pela metade. Pode não acontecer nunca no seu laptop e acontecer em produção."
+        : "Nenhuma leitura caiu durante a construção nesta rodada. O risco depende do intercalamento: tente outra rodada.";
+    } else if (impl === "dcl") {
+      v.className = "verdict ok";
+      v.textContent = "Uma construção. Quem chegou durante a construção esperou o lock e achou a instância no segundo if; quem chegou depois nem tocou no lock.";
+    } else {
+      v.className = "verdict ok";
+      v.textContent = "Uma construção, sem lock no código. Quem chegou durante a inicialização esperou a JVM terminar de inicializar a classe." + (impl === "enum" ? " E a reflexão não consegue criar outra." : "");
+    }
+    if (anim) cancelAnimationFrame(anim);
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!animate || reduce) return;
+    const head = document.createElement("i"); head.className = "playhead";
+    box.append(head);
+    segEls.forEach(s => s.el.classList.add("hidden"));
+    const t0 = performance.now(), dur = 1600;
+    const step = now => {
+      const p = Math.min(1, (now - t0) / dur);
+      const t = p * res.tmax;
+      segEls.forEach(s => { if (s.from <= t) s.el.classList.remove("hidden"); });
+      const track = box.querySelector(".track");
+      if (track) head.style.left = (track.offsetLeft + p * track.offsetWidth) + "px";
+      if (p < 1) anim = requestAnimationFrame(step); else head.remove();
+    };
+    anim = requestAnimationFrame(step);
+  }
+
+  const implBox = $("impls");
+  Object.entries(IMPLS).forEach(([k, v]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.impl = k; b.textContent = v.label;
+    b.setAttribute("aria-pressed", String(k === impl));
+    b.addEventListener("click", () => {
+      impl = k;
+      implBox.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      render(true);
+    });
+    implBox.append(b);
+  });
+  $("run").addEventListener("click", () => render(true));
+  $("reroll").addEventListener("click", () => { seed++; render(true); });
+  ["n", "spread"].forEach(id => $(id).addEventListener("input", () => render(false)));
+
+  // Painel de testes
+  let dep = "global";
+  document.querySelectorAll("[data-dep]").forEach(b => b.addEventListener("click", () => {
+    dep = b.dataset.dep;
+    document.querySelectorAll("[data-dep]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    $("testlog").replaceChildren();
+  }));
+  let globalNext = 1;
+  $("runtests").addEventListener("click", () => {
+    const log = $("testlog");
+    log.replaceChildren();
+    const line = (t, cls) => { const li = document.createElement("li"); li.textContent = t; if (cls) li.className = cls; log.append(li); };
+    if (dep === "global") {
+      globalNext = 1;   // a JVM do teste acabou de subir
+      ["A", "B"].forEach(name => {
+        const got = "PED-" + (globalNext++);
+        line("teste " + name + ": new OrderService().create() espera PED-1 → " + got + (got === "PED-1" ? "  ✓" : "  💥"), got === "PED-1" ? "ok" : "bad");
+      });
+      line("O gerador global guardou o contador do teste A. O teste B depende da ordem de execução.");
+    } else {
+      ["A", "B"].forEach(name => {
+        line("teste " + name + ": new OrderService(new IdGenerator(1)).create() espera PED-1 → PED-1  ✓", "ok");
+      });
+      line("Cada teste monta o seu gerador. Ordem e paralelismo deixam de importar.");
+    }
+  });
+
+  render(false);
+})();
+</script>
+</html>

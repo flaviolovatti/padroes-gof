@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>State</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="../assets/caderno.css">
+<style>
+/* Layout: família visual do caderno, acento teal para os patterns comportamentais (âmbar para os estruturais).
+   Ordem das seções em toda página: simulador → o problema (antes) → estrutura → fluxo → depois → Java moderno →
+   quando não usar → vizinhos → onde aparece → entrevista → rodando o exemplo. */
+:root {
+  --bg: #F1F5F5; --surface: #FFFFFF; --fg: #152424; --muted: #566A6A; --line: #D2DEDD;
+  --accent: #0E7C78; --accent-soft: #DDF0EE;
+  --ok: #1B8656; --ok-soft: #DDF1E6; --warn: #A86A00; --warn-soft: #F8EBCF; --bad: #C13838; --bad-soft: #F8E0E0;
+  --code-bg: #E8EFEE;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0D1615; --surface: #152120; --fg: #E2ECEB; --muted: #95AAA8; --line: #283A38;
+    --accent: #3CC6BF; --accent-soft: #123331; --ok: #3EC085; --ok-soft: #12301F;
+    --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #101B1A;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0D1615; --surface: #152120; --fg: #E2ECEB; --muted: #95AAA8; --line: #283A38;
+  --accent: #3CC6BF; --accent-soft: #123331; --ok: #3EC085; --ok-soft: #12301F;
+  --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #101B1A;
+  color-scheme: dark;
+}
+</style>
+<style>
+/* Complemento desta página: a máquina de estados do simulador e os painéis de campos e histórico. */
+#sfsm .st { fill: var(--bg); stroke: var(--line); stroke-width: 2; transition: fill .2s, stroke .2s; }
+#sfsm .st.cur { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 3; }
+#sfsm .st.dead.cur { fill: var(--bad-soft); stroke: var(--bad); }
+#sfsm .bug { fill: none; stroke: var(--bad); stroke-width: 2; stroke-dasharray: 6 4; }
+#sfsm .bugtxt { fill: var(--bad); font-weight: 600; font-size: 11.5px; }
+#sfsm.after .onlybefore { display: none; }
+#sfsm.before .onlyafter { display: none; }
+.kv { font-family: var(--font-mono); font-size: 0.8rem; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; font-variant-numeric: tabular-nums; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+.kv dd.null { color: var(--warn); font-style: italic; }
+.log { list-style: none; margin: 0; padding: 0; font-family: var(--font-mono); font-size: 0.76rem; display: flex; flex-direction: column; gap: 3px; min-height: 5.5em; color: var(--muted); }
+.log li.t { color: var(--fg); }
+.log li.x { color: var(--bad); }
+.log li.e::before { content: "efeito: "; color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+button.solid { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <nav class="series" aria-label="Exemplos">
+    <a href="../index.html">índice</a>
+    <a href="../nivel-1/01-factory-method.html">01 Factory Method</a>
+    <a href="../nivel-1/02-abstract-factory.html">02 Abstract Factory</a>
+    <a href="../nivel-1/03-builder.html">03 Builder</a>
+    <a href="../nivel-1/04-prototype.html">04 Prototype</a>
+    <a href="../nivel-1/05-singleton.html">05 Singleton</a>
+    <a href="../nivel-2/06-adapter.html">06 Adapter</a>
+    <a href="../nivel-2/07-decorator.html">07 Decorator</a>
+    <a href="../nivel-2/08-proxy.html">08 Proxy</a>
+    <a href="../nivel-2/09-composite.html">09 Composite</a>
+    <a href="../nivel-2/10-facade.html">10 Facade</a>
+    <a href="../nivel-2/11-bridge.html">11 Bridge</a>
+    <a href="../nivel-2/12-flyweight.html">12 Flyweight</a>
+    <a href="13-strategy.html">13 Strategy</a>
+    <a href="14-state.html" aria-current="page">14 State</a>
+    <a href="15-command.html">15 Command</a>
+    <a href="16-template-method.html">16 Template Method</a>
+    <a href="17-chain-of-responsibility.html">17 Chain of Responsibility</a>
+    <a href="18-memento.html">18 Memento</a>
+    <a href="../nivel-4/19-observer.html">19 Observer</a>
+    <a href="../nivel-4/20-mediator.html">20 Mediator</a>
+    <a href="../nivel-4/21-iterator.html">21 Iterator</a>
+    <a href="../nivel-4/22-visitor.html">22 Visitor</a>
+    <a href="../nivel-4/23-interpreter.html">23 Interpreter</a>
+    <a href="../nivel-5/24-mvvm.html">24 MVP e MVVM</a>
+    <a href="../nivel-5/25-store-reducer.html">25 Store e reducer (Flux e Redux)</a>
+  </nav>
+  <span class="eyebrow">14 · Nível 3 · Decidir</span>
+  <h1>State</h1>
+  <p class="lede">O objeto muda de comportamento quando muda de estado, como se trocasse de classe. Cada estado vira um objeto
+    que sabe o que é permitido nele e para onde ir. O exemplo é o ciclo de vida de um pedido: novo, pago, enviado,
+    entregue, cancelado e, quando o requisito chega, em devolução.</p>
+</header>
+
+<section aria-labelledby="sim-h">
+  <span class="eyebrow">Simulador</span>
+  <h2 id="sim-h">Leve o pedido pela máquina de estados</h2>
+  <p class="hint">Todos os botões ficam sempre habilitados, de propósito: a pergunta é o que o código faz quando a ação não cabe no estado.
+    No modo "antes", pague, envie e cancele para reproduzir o bug do cenário 1 da demo.</p>
+  <div class="sim">
+    <div class="toolbar">
+      <div>
+        <span class="group-label">Implementação</span>
+        <div class="seg" role="group" aria-label="Implementação">
+          <button type="button" data-impl="before" aria-pressed="false">antes: enum + ifs</button>
+          <button type="button" data-impl="after" aria-pressed="true">depois: State</button>
+        </div>
+      </div>
+      <div>
+        <span class="group-label">Ações sobre o pedido</span>
+        <div class="actions">
+          <button type="button" data-act="pay">pagar</button>
+          <button type="button" data-act="ship">enviar</button>
+          <button type="button" data-act="deliver">entregar</button>
+          <button type="button" data-act="cancel">cancelar</button>
+          <button type="button" data-act="requestReturn">solicitar devolução</button>
+          <button type="button" class="solid" id="reset">novo pedido</button>
+        </div>
+      </div>
+    </div>
+    <div class="diagram" style="padding:10px">
+      <svg id="sfsm" class="after" viewBox="0 0 900 250" role="img" aria-labelledby="sfsm-t">
+        <title id="sfsm-t">Máquina de estados do pedido com o estado atual destacado</title>
+        <defs>
+          <marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker>
+          <marker id="sab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="var(--bad)"/></marker>
+        </defs>
+        <rect id="s-NOVO" class="st" x="20" y="40" width="120" height="48" rx="24"/><text x="80" y="69" text-anchor="middle" class="t-title">NOVO</text>
+        <rect id="s-PAGO" class="st" x="200" y="40" width="120" height="48" rx="24"/><text x="260" y="69" text-anchor="middle" class="t-title">PAGO</text>
+        <rect id="s-ENVIADO" class="st" x="380" y="40" width="130" height="48" rx="24"/><text x="445" y="69" text-anchor="middle" class="t-title">ENVIADO</text>
+        <rect id="s-ENTREGUE" class="st" x="570" y="40" width="130" height="48" rx="24"/><text x="635" y="69" text-anchor="middle" class="t-title">ENTREGUE</text>
+        <g class="onlyafter"><rect id="s-EM_DEVOLUCAO" class="st" x="745" y="120" width="140" height="48" rx="24"/><text x="815" y="149" text-anchor="middle" class="t-title">EM_DEVOLUCAO</text></g>
+        <rect id="s-CANCELADO" class="st dead" x="320" y="185" width="140" height="48" rx="24"/><text x="390" y="214" text-anchor="middle" class="t-title">CANCELADO</text>
+        <path d="M140 64 H198" class="edge" marker-end="url(#sa)"/><text x="169" y="56" text-anchor="middle" class="t-mono">pay</text>
+        <path d="M320 64 H378" class="edge" marker-end="url(#sa)"/><text x="349" y="56" text-anchor="middle" class="t-mono">ship</text>
+        <path d="M510 64 H568" class="edge" marker-end="url(#sa)"/><text x="539" y="56" text-anchor="middle" class="t-mono">deliver</text>
+        <path d="M80 88 V209 H318" class="edge" marker-end="url(#sa)"/><text x="88" y="150" class="t-mono">cancel</text>
+        <path d="M260 88 V190 L320 200" class="edge" marker-end="url(#sa)"/><text x="268" y="130" class="t-mono">cancel</text><text x="268" y="145" class="t-small">+ estorno</text>
+        <g class="onlyafter">
+          <path d="M700 64 H815 V118" class="edge" marker-end="url(#sa)"/><text x="760" y="56" text-anchor="middle" class="t-mono">requestReturn</text>
+          <path d="M815 168 V209 H462" class="edge" marker-end="url(#sa)"/><text x="640" y="202" text-anchor="middle" class="t-mono">deliver (volta ao CD) + estorno</text>
+        </g>
+        <g class="onlybefore">
+          <path d="M445 88 V183" class="bug" marker-end="url(#sab)"/><text x="455" y="130" class="bugtxt">cancel aceito (bug)</text><text x="455" y="145" class="bugtxt">+ estorno</text>
+        </g>
+      </svg>
+    </div>
+    <div class="board">
+      <div class="card">
+        <h3>Histórico <span id="implname">State</span></h3>
+        <ul class="log" id="log" aria-live="polite"></ul>
+        <div class="verdict" id="verdict"></div>
+      </div>
+      <div class="card">
+        <h3>Campos do pedido <span id="stclass"></span></h3>
+        <dl class="kv" id="fields"></dl>
+        <p class="hint" id="fieldhint" style="font-size:0.82rem"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="before-h">
+  <span class="eyebrow">O problema</span>
+  <h2 id="before-h">Antes: um enum e um if em cada método</h2>
+  <p>O status é um <code>enum</code>, e cada método (<code>pay</code>, <code>ship</code>, <code>deliver</code>, <code>cancel</code>) começa testando o status.
+    A regra "o que pode acontecer no estado PAGO" não está em lugar nenhum: está espalhada pelos quatro métodos.
+    Basta um <code>if</code> esquecer um estado.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">state/before/Order.java</span>
+<pre><span class="k">public enum</span> Status { NOVO, PAGO, ENVIADO, ENTREGUE, CANCELADO }
+
+<span class="k">private</span> Status status = Status.NOVO;
+<span class="k">private</span> String paymentId;
+<span class="hl"><span class="k">private</span> String trackingCode;   <span class="c">// null até ser enviado</span></span>
+
+<span class="k">public void</span> ship(String trackingCode) {
+  <span class="k">if</span> (status != Status.PAGO)
+    <span class="k">throw new</span> IllegalStateException(
+        "não dá para enviar um pedido " + status);
+  <span class="k">this</span>.trackingCode = trackingCode;
+  status = Status.ENVIADO;
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">mesmo arquivo, outro método</span>
+<pre><span class="k">public void</span> cancel(String reason) {
+  <span class="k">if</span> (status == Status.ENTREGUE
+      || status == Status.CANCELADO)
+    <span class="k">throw new</span> IllegalStateException(...);
+<span class="bad">  <span class="c">// BUG: ENVIADO passou pelo if.</span></span>
+  <span class="k">if</span> (status == Status.PAGO
+      || status == Status.ENVIADO)
+    effects.add("estorno de " + paymentId);
+  status = Status.CANCELADO;
+}</pre>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note bad"><h3>Lista de proibidos em vez de lista de permitidos</h3><p><code>cancel()</code> recusa ENTREGUE e CANCELADO e aceita o resto. Ninguém lembrou de ENVIADO. O produto está no caminhão e o dinheiro já voltou: é a saída do cenário 1 da demo.</p></div>
+    <div class="note bad"><h3>Estado novo = revisar todos os ifs</h3><p>Para adicionar EM_DEVOLUCAO é preciso um valor no enum e uma decisão em cada um dos métodos. O compilador não aponta nenhum deles.</p></div>
+    <div class="note bad"><h3>Campos que dependem do estado</h3><p><code>trackingCode</code> existe sempre e é <code>null</code> em metade dos estados. Todo leitor precisa saber em que estado o campo vale alguma coisa.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="struct-h">
+  <span class="eyebrow">Estrutura</span>
+  <h2 id="struct-h">Contexto, interface com recusa padrão e um objeto por estado</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 400" role="img" aria-labelledby="struct-t">
+        <title id="struct-t">Diagrama de classes: Order guarda um OrderState; a interface recusa tudo por padrão; seis estados sobrescrevem só o que permitem</title>
+        <defs>
+          <marker id="tri" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M1 1 L11 6 L1 11 Z" class="mk-hollow"/></marker>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker>
+        </defs>
+        <rect x="20" y="30" width="250" height="160" rx="8" class="box"/>
+        <text x="145" y="52" text-anchor="middle" class="t-stereo">contexto</text>
+        <text x="145" y="70" text-anchor="middle" class="t-title">Order</text>
+        <line x1="20" y1="80" x2="270" y2="80" class="divider"/>
+        <text x="32" y="100" class="t-mono">- state: OrderState = NEW</text>
+        <text x="32" y="118" class="t-mono">- effects, transitions</text>
+        <line x1="20" y1="128" x2="270" y2="128" class="divider"/>
+        <text x="32" y="148" class="t-mono">+ pay / ship / deliver</text>
+        <text x="32" y="164" class="t-mono">+ cancel / requestReturn</text>
+        <text x="32" y="181" class="t-mono">- move(action, transition)</text>
+        <rect x="360" y="20" width="330" height="180" rx="8" class="box-accent"/>
+        <text x="525" y="42" text-anchor="middle" class="t-stereo">«interface»</text>
+        <text x="525" y="60" text-anchor="middle" class="t-title">OrderState</text>
+        <line x1="360" y1="70" x2="690" y2="70" class="divider"/>
+        <text x="372" y="90" class="t-mono">+ name(): String</text>
+        <text x="372" y="108" class="t-mono">+ default pay(o, id)          → recusa</text>
+        <text x="372" y="126" class="t-mono">+ default ship(o, code)       → recusa</text>
+        <text x="372" y="144" class="t-mono">+ default deliver(o)          → recusa</text>
+        <text x="372" y="162" class="t-mono">+ default cancel(o, reason)   → recusa</text>
+        <text x="372" y="180" class="t-mono">+ default requestReturn(o, r) → recusa</text>
+        <path d="M270 110 H358" class="edge" marker-end="url(#arr)"/>
+        <text x="314" y="102" text-anchor="middle" class="t-small">delega</text>
+        <text x="712" y="70" class="t-small">Cada transição devolve</text>
+        <text x="712" y="86" class="t-small">o próximo estado; o</text>
+        <text x="712" y="102" class="t-small">contexto só troca a</text>
+        <text x="712" y="118" class="t-small">referência. Nenhum if</text>
+        <text x="712" y="134" class="t-small">sobre status.</text>
+        <g>
+          <rect x="15" y="290" width="135" height="70" rx="8" class="box"/><text x="82" y="312" text-anchor="middle" class="t-title">NEW</text><text x="82" y="330" text-anchor="middle" class="t-small">constante anônima</text><text x="82" y="348" text-anchor="middle" class="t-mono">pay, cancel</text>
+          <rect x="162" y="290" width="135" height="70" rx="8" class="box"/><text x="229" y="312" text-anchor="middle" class="t-title">Paid</text><text x="229" y="330" text-anchor="middle" class="t-small">record(paymentId)</text><text x="229" y="348" text-anchor="middle" class="t-mono">ship, cancel</text>
+          <rect x="309" y="290" width="135" height="70" rx="8" class="box"/><text x="376" y="312" text-anchor="middle" class="t-title">Shipped</text><text x="376" y="330" text-anchor="middle" class="t-small">record(id, tracking)</text><text x="376" y="348" text-anchor="middle" class="t-mono">deliver</text>
+          <rect x="456" y="290" width="135" height="70" rx="8" class="box"/><text x="523" y="312" text-anchor="middle" class="t-title">Delivered</text><text x="523" y="330" text-anchor="middle" class="t-small">record(paymentId)</text><text x="523" y="348" text-anchor="middle" class="t-mono">requestReturn</text>
+          <rect x="603" y="290" width="135" height="70" rx="8" class="box-ok"/><text x="670" y="312" text-anchor="middle" class="t-title">Returning</text><text x="670" y="330" text-anchor="middle" class="t-ok">estado novo</text><text x="670" y="348" text-anchor="middle" class="t-mono">deliver</text>
+          <rect x="750" y="290" width="135" height="70" rx="8" class="box"/><text x="817" y="312" text-anchor="middle" class="t-title">CANCELLED</text><text x="817" y="330" text-anchor="middle" class="t-small">() -> "CANCELADO"</text><text x="817" y="348" text-anchor="middle" class="t-mono">nada</text>
+        </g>
+        <path d="M82 290 V250 H817 V290" class="edge"/>
+        <path d="M229 290 V250"  class="edge"/><path d="M376 290 V250" class="edge"/>
+        <path d="M523 290 V250" class="edge"/><path d="M670 290 V250" class="edge"/>
+        <path d="M525 250 V202" class="edge" marker-end="url(#tri)"/>
+        <text x="450" y="388" text-anchor="middle" class="t-small">A linha de baixo em cada caixa lista as únicas transições que o estado sobrescreve. O resto cai no default e é recusado.</text>
+      </svg>
+    </div>
+    <figcaption>As peças do pattern: o <b>contexto</b> (<code>Order</code>) guarda o estado atual e delega; a <b>interface</b> lista todas as ações possíveis e recusa por padrão; cada <b>estado concreto</b> diz sim só ao que cabe nele. Estados sem dados são singletons; estados com dados são records.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="flow-h">
+  <span class="eyebrow">Fluxo</span>
+  <h2 id="flow-h">O ciclo de vida do pedido</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 330" role="img" aria-labelledby="flow-t">
+        <title id="flow-t">Diagrama de estados: NOVO, PAGO, ENVIADO, ENTREGUE, EM_DEVOLUCAO e CANCELADO, com os efeitos de cada transição</title>
+        <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker></defs>
+        <circle cx="30" cy="80" r="8" class="mk"/>
+        <path d="M38 80 H68" class="edge" marker-end="url(#a2)"/>
+        <rect x="70" y="56" width="120" height="48" rx="24" class="box"/><text x="130" y="85" text-anchor="middle" class="t-title">NOVO</text>
+        <rect x="270" y="56" width="120" height="48" rx="24" class="box"/><text x="330" y="85" text-anchor="middle" class="t-title">PAGO</text>
+        <rect x="470" y="56" width="130" height="48" rx="24" class="box"/><text x="535" y="85" text-anchor="middle" class="t-title">ENVIADO</text>
+        <rect x="690" y="56" width="140" height="48" rx="24" class="box"/><text x="760" y="85" text-anchor="middle" class="t-title">ENTREGUE</text>
+        <rect x="690" y="200" width="140" height="48" rx="24" class="box-ok"/><text x="760" y="229" text-anchor="middle" class="t-title">EM_DEVOLUCAO</text>
+        <rect x="270" y="250" width="160" height="48" rx="24" class="box-bad"/><text x="350" y="279" text-anchor="middle" class="t-title">CANCELADO</text>
+        <path d="M190 80 H268" class="edge" marker-end="url(#a2)"/>
+        <text x="229" y="70" text-anchor="middle" class="t-mono">pay(id)</text><text x="229" y="122" text-anchor="middle" class="t-small">captura pagamento</text>
+        <path d="M390 80 H468" class="edge" marker-end="url(#a2)"/>
+        <text x="429" y="70" text-anchor="middle" class="t-mono">ship(code)</text><text x="429" y="122" text-anchor="middle" class="t-small">gera etiqueta</text>
+        <path d="M600 80 H688" class="edge" marker-end="url(#a2)"/>
+        <text x="644" y="70" text-anchor="middle" class="t-mono">deliver()</text><text x="644" y="122" text-anchor="middle" class="t-small">confirma entrega</text>
+        <path d="M760 104 V198" class="edge" marker-end="url(#a2)"/>
+        <text x="770" y="146" class="t-mono">requestReturn(r)</text><text x="770" y="162" class="t-small">agenda coleta</text>
+        <path d="M690 224 L600 224 Q560 224 520 250 L432 270" class="edge" marker-end="url(#a2)"/>
+        <text x="560" y="214" text-anchor="middle" class="t-mono">deliver()</text><text x="560" y="262" text-anchor="middle" class="t-small">recebe de volta + estorno</text>
+        <path d="M130 104 V274 H268" class="edge" marker-end="url(#a2)"/>
+        <text x="140" y="196" class="t-mono">cancel(r)</text><text x="140" y="212" class="t-small">nada a estornar</text>
+        <path d="M330 104 V248" class="edge" marker-end="url(#a2)"/>
+        <text x="340" y="170" class="t-mono">cancel(r)</text><text x="340" y="186" class="t-small">estorno</text>
+        <text x="535" y="150" text-anchor="middle" class="t-bad">ENVIADO: cancel()</text>
+        <text x="535" y="166" text-anchor="middle" class="t-bad">não existe → recusado</text>
+      </svg>
+    </div>
+    <figcaption>As setas são exatamente os métodos sobrescritos em <code>States.java</code>. Qualquer combinação que não aparece aqui (cancelar ENVIADO, pagar duas vezes, entregar um NOVO) cai no <code>default</code> e lança <code>IllegalStateException("não dá para … um pedido …")</code> sem mudar nada.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="after-h">
+  <span class="eyebrow">Depois</span>
+  <h2 id="after-h">Um objeto por estado, o contexto só delega</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">state/after/OrderState.java</span>
+<pre><span class="k">public interface</span> OrderState {
+  String name();
+
+<span class="hl">  <span class="k">default</span> OrderState pay(Order o, String id)  { <span class="k">throw</span> refuse("pagar"); }</span>
+  <span class="k">default</span> OrderState ship(Order o, String c)  { <span class="k">throw</span> refuse("enviar"); }
+  <span class="k">default</span> OrderState deliver(Order o)         { <span class="k">throw</span> refuse("entregar"); }
+  <span class="k">default</span> OrderState cancel(Order o, String r) { <span class="k">throw</span> refuse("cancelar"); }
+  <span class="k">default</span> OrderState requestReturn(Order o, String r) { ... }
+}</pre>
+      <span class="file-tag">state/after/States.java</span>
+<pre><span class="k">public record</span> Paid(String paymentId) <span class="k">implements</span> OrderState {
+  <span class="k">public</span> String name() { <span class="k">return</span> "PAGO"; }
+  <span class="k">public</span> OrderState ship(Order o, String code) {
+    o.effect("etiqueta " + code + " gerada");
+    <span class="k">return new</span> Shipped(paymentId, code);
+  }
+  <span class="k">public</span> OrderState cancel(Order o, String reason) {
+    o.effect("estorno de " + paymentId);
+    <span class="k">return</span> CANCELLED;
+  }
+}
+
+<span class="c">// Enviado não sobrescreve cancel(): a recusa vem do default.</span>
+<span class="k">public record</span> Shipped(String paymentId, String trackingCode)
+    <span class="k">implements</span> OrderState { ... deliver ... }</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">state/after/Order.java</span>
+<pre><span class="k">private</span> OrderState state = States.NEW;
+
+<span class="k">public void</span> pay(String id)      { move("pay", s -> s.pay(<span class="k">this</span>, id)); }
+<span class="k">public void</span> cancel(String why)  { move("cancel", s -> s.cancel(<span class="k">this</span>, why)); }
+
+<span class="k">private void</span> move(String action,
+                  Function&lt;OrderState, OrderState&gt; t) {
+  OrderState from = state;
+<span class="hl">  state = t.apply(state);   <span class="c">// se recusar, a exceção sobe e nada muda</span></span>
+  transitions.add(from.name() + " --" + action
+                  + "--> " + state.name());
+}</pre>
+      <p class="hint">Toda transição passa por <code>move</code>: é o lugar natural para histórico, métricas, auditoria e um <code>onTransition</code> que publica evento (ver <a href="../nivel-4/19-observer.html">Observer</a>).</p>
+      <span class="file-tag">o requisito novo: devolução</span>
+<pre><span class="k">public record</span> Delivered(String paymentId) ... {
+<span class="hl">  <span class="k">public</span> OrderState requestReturn(Order o, String r) {</span>
+    o.effect("coleta de devolução agendada: " + r);
+    <span class="k">return new</span> Returning(paymentId);
+  }
+}
+<span class="k">public record</span> Returning(String paymentId) ... {   <span class="c">// novo</span>
+  <span class="k">public</span> String name() { <span class="k">return</span> "EM_DEVOLUCAO"; }
+  <span class="k">public</span> OrderState deliver(Order o) { ...; <span class="k">return</span> CANCELLED; }
+}</pre>
+    </div>
+  </div>
+  <p>A mesma ação tem comportamentos diferentes conforme o estado, sem nenhum <code>if</code>: <code>cancel()</code> em NOVO registra
+    "cancelado: estoque acabou (nada a estornar)"; em PAGO, estorna antes de cancelar; em ENVIADO, recusa.
+    E a devolução custou um record novo e um método em <code>Delivered</code>: os outros estados nem foram abertos.</p>
+</section>
+
+<section aria-labelledby="modern-h">
+  <span class="eyebrow">Java moderno</span>
+  <h2 id="modern-h">Estados como dados, a tabela de transição num switch</h2>
+  <p>Com <code>sealed</code> e record patterns (Java 21), dá para inverter o desenho: os estados viram só dados, e a máquina inteira vira uma
+    função pura <code>next(estado, evento)</code>. O par (estado, evento) é um record, e o <code>switch</code> desmonta os dois de uma vez.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">state/modern/OrderStatus.java</span>
+<pre><span class="k">public sealed interface</span> OrderStatus {
+  <span class="k">record</span> Created() <span class="k">implements</span> OrderStatus { }
+  <span class="k">record</span> Paid(String paymentId) ...
+<span class="hl">  <span class="k">record</span> Shipped(String paymentId, String trackingCode) ...</span>
+  <span class="k">record</span> Delivered(String paymentId) ...
+  <span class="k">record</span> Cancelled(String reason, <span class="k">boolean</span> refunded) ...
+
+  <span class="k">record</span> Transition(OrderStatus from, Event event) { }
+
+  <span class="k">static</span> OrderStatus next(OrderStatus from, Event e) {
+    <span class="k">return switch</span> (<span class="k">new</span> Transition(from, e)) {
+      <span class="k">case</span> Transition(Created c, Pay(String id)) -> <span class="k">new</span> Paid(id);
+      <span class="k">case</span> Transition(Created c, Cancel(String why))
+          -> <span class="k">new</span> Cancelled(why, <span class="k">false</span>);
+      <span class="k">case</span> Transition(Paid(String id), Ship(String code))
+          -> <span class="k">new</span> Shipped(id, code);
+      <span class="k">case</span> Transition(Paid p, Cancel(String why))
+          -> <span class="k">new</span> Cancelled(why, <span class="k">true</span>);
+      <span class="k">case</span> Transition(Shipped(String id, String c), Deliver d)
+          -> <span class="k">new</span> Delivered(id);
+      <span class="k">case</span> Transition t -> <span class="k">throw new</span> IllegalStateException(...);
+    };
+  }
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">uma pergunta que cruza todos os estados</span>
+<pre><span class="k">static</span> String customerMessage(OrderStatus s) {
+  <span class="k">return switch</span> (s) {   <span class="c">// exaustivo, sem default</span>
+    <span class="k">case</span> Created c -> "Aguardando pagamento";
+    <span class="k">case</span> Paid p -> "Pagamento aprovado, preparando envio";
+    <span class="k">case</span> Shipped(String id, String code)
+        -> "A caminho! Rastreio: " + code;
+    <span class="k">case</span> Delivered d -> "Entregue";
+    <span class="k">case</span> Cancelled(String why, <span class="k">boolean</span> refunded)
+        -> "Cancelado (" + why + ")" + ...;
+  };
+}</pre>
+      <p class="hint">Na demo: <code>Created + Pay → Paid</code>, <code>Paid + Ship → Shipped</code>, e <code>Shipped + Cancel</code> cai no último <code>case</code>:
+        "transição inválida: Shipped + Cancel". O <code>trackingCode</code> só existe dentro de <code>Shipped</code>: não há campo <code>null</code> esperando o estado certo.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Desenho</th><th>Onde mora a tabela de transição</th><th>Bom quando</th><th>Custo</th></tr></thead>
+      <tbody>
+        <tr class="us"><td>State clássico (after)</td><td>Distribuída: cada estado sabe as suas saídas.</td><td>Cada estado tem muita lógica própria (validações, efeitos, chamadas externas).</td><td>Para ver a máquina inteira, é preciso abrir todos os estados.</td></tr>
+        <tr><td>Sealed + switch (modern)</td><td>Centralizada: um <code>switch</code> só, legível como tabela.</td><td>Estados são dados, transições curtas, máquina persistida ou reproduzida (event sourcing).</td><td>Com muitos estados, o <code>switch</code> vira o arquivo que todo mundo edita.</td></tr>
+        <tr><td>Enum + switch exaustivo</td><td>No enum ou num <code>switch</code> sobre ele.</td><td>Poucos estados, sem dados por estado, comportamento pequeno. Muitas vezes basta.</td><td>Os campos por estado continuam no objeto, nullable.</td></tr>
+        <tr><td>Biblioteca de state machine</td><td>Configuração declarativa.</td><td>Estados aninhados, guardas, timers, visualização (statecharts).</td><td>Dependência e uma DSL a mais para aprender.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="when-h">
+  <span class="eyebrow">Trade-offs</span>
+  <h2 id="when-h">Quando não usar, e o que o pattern não resolve</h2>
+  <div class="notes">
+    <div class="note warn"><h3>Persistência</h3><p>O banco não guarda objetos. Grave o nome do estado (<code>name()</code>) e os dados dele, e reidrate com uma fábrica: <code>"PAGO" → new Paid(paymentId)</code>. Com records selados, essa conversão também pode ser um <code>switch</code> exaustivo.</p></div>
+    <div class="note warn"><h3>Concorrência</h3><p>Dois cancelamentos simultâneos leem PAGO, os dois estornam. O pattern organiza a lógica, não a corrida. Use uma coluna <code>version</code> e <code>UPDATE … WHERE version = ?</code> (lock otimista), ou serialize os comandos por pedido.</p></div>
+    <div class="note warn"><h3>Explosão de estados</h3><p>"Pago e aguardando antifraude e com cupom pendente" vira o produto cartesiano. Separe dimensões independentes em máquinas diferentes, ou use estados aninhados (hierarchical state machines, statecharts).</p></div>
+    <div class="note warn"><h3>Quem decide a transição?</h3><p>Aqui cada estado devolve o próximo. A alternativa é o contexto atribuir (<code>order.setState(...)</code>): mais simples, mas a regra de "para onde vai" volta a se espalhar por quem chama.</p></div>
+    <div class="note ok"><h3>Sinal de que vale a pena</h3><p>O mesmo <code>if (status == …)</code> aparece no começo de vários métodos, e campos são <code>null</code> em alguns estados.</p></div>
+    <div class="note ok"><h3>Sinal de que não vale</h3><p>Dois ou três estados, sem dados por estado, e o comportamento muda pouco. Um <code>enum</code> com <code>switch</code> exaustivo é mais direto.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="near-h">
+  <span class="eyebrow">Vizinhos</span>
+  <h2 id="near-h">State e os patterns que se parecem com ele</h2>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Pattern</th><th>Relação com State</th></tr></thead>
+      <tbody>
+        <tr><td><a href="13-strategy.html">Strategy</a></td><td>Mesma estrutura (contexto + interface + implementações), intenção oposta: em Strategy quem troca é o cliente, de fora, e as estratégias não se conhecem. Em State quem troca é o próprio objeto, e cada estado sabe o próximo.</td></tr>
+        <tr><td><a href="15-command.html">Command</a></td><td>Os eventos do pacote <code>modern</code> (<code>Pay</code>, <code>Ship</code>, <code>Cancel</code>) são comandos como dado. Guardar o log deles e reaplicar com <code>next</code> reconstrói o estado.</td></tr>
+        <tr><td><a href="../nivel-4/19-observer.html">Observer</a></td><td>O <code>onTransition</code> do contexto é o gancho para publicar "pedido enviado" para e-mail, SMS e analytics.</td></tr>
+        <tr><td>Saga</td><td>Uma máquina de estados distribuída: cada passo é uma transação local, e a compensação é a transição de volta (<a href="https://flaviolovatti.github.io/system-design-learning/messaging/15-saga.html">Saga (system-design-learning, 15)</a>).</td></tr>
+        <tr><td>Workflow engines</td><td>Temporal, Camunda, AWS Step Functions: a máquina de estados persistida, com timers e retomada após crash (<a href="https://flaviolovatti.github.io/system-design-learning/messaging/82-durable-execution.html">Execução durável (estilo Temporal) (system-design-learning, 82)</a>).</td></tr>
+        <tr><td><a href="https://flaviolovatti.github.io/software-architecture-learning/connectivity/11-state-machine.html">Máquina de estados e ACL de status por banco (software-architecture-learning, 11)</a></td><td>Estados com pouco comportamento e muitas transições, numa tabela num enum. As mensagens de cada banco chegam fora de ordem, e a máquina aplica, ignora a atrasada ou manda a contradição para análise.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="mkt-h">
+  <span class="eyebrow">Mercado</span>
+  <h2 id="mkt-h">Como o mercado usa</h2>
+  <p>Em produção, a máquina de estados quase sempre precisa de três coisas que o pattern não traz: ser <em>persistida</em> (o pedido vive mais que a requisição), resistir a <em>concorrência</em> (dois cancelamentos ao mesmo tempo) e ser <em>visível</em> (alguém precisa ver o diagrama). As ferramentas abaixo resolvem partes diferentes disso.</p>
+    <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Onde</th><th>Estados</th><th>Observação</th></tr></thead>
+      <tbody>
+        <tr><td>JDK</td><td><code>Thread.State</code></td><td>NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED. <code>start()</code> num TERMINATED lança <code>IllegalThreadStateException</code>.</td></tr>
+        <tr><td>JDK</td><td><code>Iterator</code></td><td><code>remove()</code> antes de <code>next()</code> lança <code>IllegalStateException</code>: um estado escondido no iterador.</td></tr>
+        <tr><td>Redes</td><td>Conexão TCP</td><td>LISTEN, SYN_SENT, ESTABLISHED, FIN_WAIT, TIME_WAIT: o exemplo clássico do livro do GoF.</td></tr>
+        <tr><td>Spring</td><td>Spring Statemachine</td><td>Estados, eventos, guardas e ações declarados; persistência e estados aninhados.</td></tr>
+        <tr><td>Front-end</td><td>XState</td><td>Statecharts com visualizador; a mesma ideia do <code>switch</code> centralizado.</td></tr>
+        <tr><td>Negócio</td><td>Pedidos, pagamentos, assinaturas, tickets</td><td>Autorizado → capturado → estornado; trial → ativa → inadimplente → cancelada.</td></tr>
+        <tr><td>Compiladores</td><td>Lexers e parsers</td><td>Autômatos finitos: o estado atual e o próximo caractere decidem o próximo estado.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="cases">
+    <div class="case"><span class="who">Stripe · PaymentIntent</span><h3>Uma máquina de estados como API pública</h3>
+      <p><b>Problema:</b> pagamentos com autenticação 3-D Secure, captura posterior e falhas assíncronas, consumidos por milhares de integrações.</p>
+      <p><b>Escolha:</b> o objeto tem um <code>status</code> explícito (<code>requires_payment_method</code>, <code>requires_action</code>, <code>processing</code>, <code>requires_capture</code>, <code>succeeded</code>, <code>canceled</code>) e cada operação só é aceita em alguns deles.</p>
+      <p><b>Por quê:</b> quem integra programa contra os estados, não contra uma sequência de chamadas; transições inválidas voltam como erro, como o default que recusa do exemplo.</p>
+      <p><b>Trade-off:</b> estados novos na API quebram clientes com <code>switch</code> sem default; por isso a documentação pede para tratar status desconhecidos.</p></div>
+    <div class="case"><span class="who">Spring Statemachine</span><h3>Estados, eventos e guardas declarados</h3>
+      <p><b>Problema:</b> fluxos com muitos estados, guardas ("só envia se o antifraude aprovou") e ações nas transições.</p>
+      <p><b>Escolha:</b> a máquina é configurada (<code>source → target</code> por <code>event</code>, com <code>guard</code> e <code>action</code>), com estados aninhados e persistência por um <code>StateMachinePersister</code>.</p>
+      <p><b>Por quê:</b> a tabela de transições fica num lugar só, como o <code>switch</code> do pacote <code>modern</code>.</p>
+      <p><b>Trade-off:</b> a máquina é um objeto com estado e não é thread-safe; uma instância por pedido, recriada a partir do banco, ou o estado de um pedido vaza para outro.</p></div>
+    <div class="case"><span class="who">AWS Step Functions · Temporal</span><h3>A máquina de estados persistida e durável</h3>
+      <p><b>Problema:</b> processos de dias (pagamento, envio, devolução) que precisam sobreviver a deploys e esperar por eventos externos.</p>
+      <p><b>Escolha:</b> o motor guarda o estado atual e o histórico, executa a próxima etapa, espera por timers ou sinais e retoma depois de uma queda.</p>
+      <p><b>Por quê:</b> a transição deixa de ser um método no objeto e passa a ser um passo registrado (<a href="https://flaviolovatti.github.io/system-design-learning/messaging/82-durable-execution.html">Execução durável (estilo Temporal) (system-design-learning, 82)</a>).</p>
+      <p><b>Trade-off:</b> no Step Functions, o tipo Standard dura até um ano e executa cada passo uma vez; o Express é mais barato e rápido, mas dura até 5 minutos e é "pelo menos uma vez".</p></div>
+    <div class="case"><span class="who">XState · statecharts</span><h3>O diagrama é o código</h3>
+      <p><b>Problema:</b> telas com estados combinados (carregando, erro, editando, salvando) que viram uma pilha de booleanos.</p>
+      <p><b>Escolha:</b> statecharts (estados aninhados e paralelos) definidos como dado, com um visualizador que desenha a máquina a partir do código.</p>
+      <p><b>Por quê:</b> resolve a explosão de estados que as notas acima descrevem, separando dimensões em regiões paralelas.</p>
+      <p><b>Trade-off:</b> a curva de aprendizado de statecharts; para três estados, um <code>switch</code> é mais claro.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="cfg-h">
+  <span class="eyebrow">Ferramentas</span>
+  <h2 id="cfg-h">Tecnologias e configurações que importam</h2>
+  <p>A maioria dos problemas de máquina de estados em produção é de persistência e de concorrência, não de lógica. Os valores padrão estão indicados só onde são estáveis e bem documentados; versões mudam, então confira a documentação da versão que você usa.</p>
+  <p class="hint">No celular, a tabela rola para o lado dentro do quadro.</p>
+  <div class="table-wrap"><table class="t cfg">
+    <thead><tr><th>ferramenta</th><th>parâmetro</th><th>efeito</th><th>padrão</th><th>armadilha comum</th></tr></thead>
+    <tbody>
+      <tr><td>JPA</td><td class="param"><code>@Enumerated(EnumType.STRING)</code></td><td>grava o nome do estado em vez da posição no enum</td><td><code>ORDINAL</code></td><td>com <code>ORDINAL</code>, acrescentar <code>EM_DEVOLUCAO</code> no meio do enum muda o significado de todas as linhas gravadas</td></tr>
+      <tr><td>JPA / Hibernate</td><td class="param"><code>@Version</code></td><td>detecta duas transições concorrentes no mesmo pedido</td><td>sem versão</td><td>dois cancelamentos leem PAGO e os dois estornam (nota "Concorrência" acima)</td></tr>
+      <tr><td>SQL</td><td class="param"><code>UPDATE ... SET status = 'CANCELADO' WHERE id = ? AND status = 'PAGO'</code></td><td>transição atômica: só vale se o estado ainda for o esperado</td><td>—</td><td>não conferir o número de linhas afetadas; zero linhas significa que outro já mudou o estado</td></tr>
+      <tr><td>SQL</td><td class="param"><code>CHECK (status IN (...))</code> · tabela de transições</td><td>o banco recusa estados inexistentes</td><td>—</td><td>esquecer de migrar o <code>CHECK</code> junto com o estado novo e falhar só em produção</td></tr>
+      <tr><td>Spring Statemachine</td><td class="param"><code>StateMachineFactory</code> · <code>StateMachinePersister</code></td><td>uma máquina por entidade, reidratada do armazenamento</td><td>—</td><td>declarar a máquina como bean singleton e compartilhá-la entre pedidos</td></tr>
+      <tr><td>Spring Statemachine</td><td class="param"><code>withExternal().source(...).target(...).event(...).guard(...)</code></td><td>declara uma transição e sua condição</td><td>—</td><td>evento sem transição é ignorado em silêncio; confira o retorno de <code>sendEvent</code></td></tr>
+      <tr><td>AWS Step Functions</td><td class="param">tipo da máquina: <code>STANDARD</code> · <code>EXPRESS</code></td><td>duração máxima e garantia de execução de cada passo</td><td><code>STANDARD</code></td><td>usar Express para fluxo com cobrança e descobrir que um passo pode rodar duas vezes</td></tr>
+      <tr><td>Temporal</td><td class="param">signals · queries</td><td>eventos externos que mudam o estado e leitura do estado atual</td><td>—</td><td>mudar a lógica do workflow sem versionamento e quebrar o replay das execuções em andamento</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="persist-h">
+  <span class="eyebrow">Onde aparece</span>
+  <h2 id="persist-h">Persistir e transicionar com segurança, na prática</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">OrderStateMapper.java · nome no banco, objeto na memória</span>
+<pre><span class="k">static</span> OrderState fromRow(String status, String paymentId, String tracking) {
+<span class="hl">  <span class="k">return switch</span> (status) {</span>
+    <span class="k">case</span> <span class="c">"NOVO"</span>      -&gt; States.NEW;
+    <span class="k">case</span> <span class="c">"PAGO"</span>      -&gt; <span class="k">new</span> Paid(paymentId);
+    <span class="k">case</span> <span class="c">"ENVIADO"</span>   -&gt; <span class="k">new</span> Shipped(paymentId, tracking);
+    <span class="k">case</span> <span class="c">"ENTREGUE"</span>  -&gt; <span class="k">new</span> Delivered(paymentId);
+    <span class="k">case</span> <span class="c">"CANCELADO"</span> -&gt; States.CANCELLED;
+    <span class="k">default</span> -&gt; <span class="k">throw new</span> IllegalStateException(<span class="c">"estado desconhecido: "</span> + status);
+  };
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">OrderRepository.java · a transição confere o estado de origem</span>
+<pre><span class="k">@Modifying</span>
+<span class="k">@Query</span>(<span class="c">"""
+  update Order o set o.status = :to, o.version = o.version + 1
+  where o.id = :id and o.status = :from and o.version = :version"""</span>)
+<span class="hl"><span class="k">int</span> transition(String id, String from, String to, <span class="k">long</span> version);</span>
+
+<span class="c">// no serviço</span>
+<span class="k">if</span> (repo.transition(id, <span class="c">"PAGO"</span>, <span class="c">"CANCELADO"</span>, v) == 0)
+  <span class="k">throw new</span> ConcurrentTransition(id);</pre>
+      <p class="hint">O estorno só roda depois que a transição passou no banco: o segundo cancelamento recebe zero linhas e não estorna de novo.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="prod-h">
+  <span class="eyebrow">Operação</span>
+  <h2 id="prod-h">Em produção</h2>
+  <div class="notes">
+    <div class="note"><h3>Grave cada transição</h3><p>Uma tabela <code>order_transitions</code> (de, para, evento, quem, quando) responde "por que este pedido está cancelado?" e permite medir quanto tempo cada estado dura.</p></div>
+    <div class="note"><h3>Efeito depois da transição confirmada</h3><p>Estorno, etiqueta e e-mail rodam só depois que a mudança de estado foi gravada; se o efeito falhar, o estado diz que ele está pendente e um job retenta.</p></div>
+    <div class="note"><h3>Estado sem saída precisa de alerta</h3><p>Pedidos presos em PAGO há três dias são um sintoma. Monitore a idade do estado atual por tipo e alerte acima de um limite.</p></div>
+    <div class="note"><h3>Eventos fora de ordem</h3><p>Webhooks chegam fora de ordem: "entregue" antes de "enviado". Decida se a máquina recusa, guarda para depois ou aceita pular estados, e trate isso como regra explícita.</p></div>
+    <div class="note"><h3>Estado novo é migração</h3><p>Acrescentar EM_DEVOLUCAO mexe no enum, no <code>CHECK</code> do banco, nos relatórios e em quem consome o status por API. Planeje como mudança de contrato, não como uma linha de código.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="iv-h">
+  <span class="eyebrow">Entrevista</span>
+  <h2 id="iv-h">Perguntas que aparecem em entrevista</h2>
+  <div>
+    <h3 class="iv-group">Básicas</h3>
+    <details><summary>Qual a diferença entre State e Strategy?</summary><p>O diagrama é quase o mesmo. Em Strategy, o cliente escolhe a implementação de fora e ela não muda sozinha. Em State, o objeto troca de implementação por dentro, como consequência das próprias operações, e cada estado conhece os seus sucessores.</p></details>
+    <details><summary>Por que recusar por padrão?</summary><p>Porque o erro do "antes" foi uma lista de proibidos incompleta. Com default que recusa, esquecer um caso resulta em recusa (seguro), e não em uma transição indevida com estorno. Cada estado declara só o que permite.</p></details>
+    <details><summary>Enum com switch não resolve?</summary><p>Para poucos estados sem dados, sim, e com <code>switch</code> exaustivo o compilador aponta os casos ao adicionar um valor. O State compensa quando cada estado tem comportamento rico ou dados próprios.</p></details>
+
+    <h3 class="iv-group">Aprofundamento</h3>
+    <details><summary>Quem deve fazer a transição: o estado ou o contexto?</summary><p>Se o estado devolve o próximo (como aqui), a regra de transição fica junto da regra de negócio daquele estado e o contexto não tem <code>if</code>. Se o contexto atribui, os estados ficam mais simples, mas a tabela de transição se espalha por quem chama. Uma terceira opção é a tabela centralizada do pacote <code>modern</code>.</p></details>
+    <details><summary>Como você persistiria esse pedido?</summary><p>Uma coluna com o nome do estado, as colunas dos dados (ou um JSON por estado), e uma coluna <code>version</code>. Na leitura, uma fábrica reconstrói o objeto de estado. Na escrita, <code>UPDATE … WHERE id = ? AND version = ?</code> para que dois cancelamentos concorrentes não estornem duas vezes. Alternativa: guardar os eventos e reconstruir com <code>next</code>.</p></details>
+    <details><summary>E quando os estados explodem?</summary><p>Sinal de dimensões independentes misturadas (pagamento, entrega, fraude). Separe em máquinas paralelas ou use estados aninhados, em que o subestado herda as transições do pai (statecharts, Spring Statemachine, XState).</p></details>
+
+    <h3 class="iv-group">Follow-ups do entrevistador</h3>
+    <details><summary>Dois atendentes clicaram em "cancelar" no mesmo pedido pago, e o cliente recebeu dois estornos. O que faltou?</summary>
+      <p>As duas requisições leram PAGO, as duas decidiram que o cancelamento era válido e as duas estornaram. A máquina de estados estava certa; faltou atomicidade. A transição precisa ser condicional no banco (<code>WHERE status = 'PAGO'</code> ou versão), e o estorno só roda para quem venceu.</p>
+      <p class="fu"><b>Follow-up:</b> "E se o estorno falhar depois da transição?" O pedido fica CANCELADO com estorno pendente, e um job retenta com chave de idempotência no gateway.</p>
+      <p class="pit"><b>Erro comum:</b> pôr um <code>synchronized</code> no método, que não protege nada com duas instâncias do serviço.</p></details>
+    <details><summary>O webhook de "entregue" chegou antes do "enviado". O pedido deve aceitar?</summary>
+      <p>Depende da regra, e ela precisa ser explícita. Opções: aceitar a transição pulando o estado intermediário (registrando o fato), guardar o evento e reaplicar quando o anterior chegar, ou recusar e deixar o provedor retentar.</p>
+      <p class="fu"><b>Follow-up:</b> "Como saber a ordem real?" Pelo horário do evento no provedor, não pelo horário de chegada; e eventos duplicados precisam ser descartados por id.</p>
+      <p class="pit"><b>Erro comum:</b> recusar e perder o evento, porque o provedor não retenta 4xx.</p></details>
+    <details><summary>Usamos <code>@Enumerated</code> sem parâmetro e, depois de um deploy, pedidos entregues apareceram como cancelados. Por quê?</summary>
+      <p>O padrão do JPA é <code>ORDINAL</code>: grava a posição no enum. Alguém acrescentou um estado no meio da lista, e todas as posições depois dele mudaram de significado.</p>
+      <p class="fu"><b>Follow-up:</b> "Como corrigir os dados?" Uma migração que traduz as posições antigas para nomes, e <code>EnumType.STRING</code> daqui em diante.</p>
+      <p class="pit"><b>Erro comum:</b> "resolver" movendo o estado novo para o fim do enum e deixar a armadilha para o próximo.</p></details>
+  </div>
+</section>
+
+<section aria-labelledby="run-h">
+  <span class="eyebrow">Rodando o exemplo</span>
+  <h2 id="run-h">Demo em 4 cenários</h2>
+<pre>./mvnw -q compile exec:java -Dexec.args=state</pre>
+  <ul class="plain">
+    <li><b>Cenário 1</b>: enum e ifs; pagar, enviar e cancelar é aceito, com estorno de um pedido que já está no caminhão.</li>
+    <li><b>Cenário 2</b>: um objeto por estado; o mesmo cancelamento é recusado pelo default, e <code>cancel()</code> em NOVO e em PAGO têm efeitos diferentes.</li>
+    <li><b>Cenário 3</b>: o requisito de devolução, ENTREGUE → EM_DEVOLUCAO → CANCELADO, com um record novo e um método em <code>Delivered</code>.</li>
+    <li><b>Cenário 4</b>: estados e eventos selados, a transição num <code>switch</code> com record patterns e a mensagem ao cliente em cada estado.</li>
+  </ul>
+  <p class="hint">Código em <code>src/main/java/gof/state</code>, com os subpacotes <code>before</code>, <code>after</code> e <code>modern</code>.</p>
+  <p class="hint">Para rodar: no IntelliJ, abra <code>src/main/java/gof/state/StateDemo.java</code> e clique em Run. No terminal: <code>./mvnw -q compile exec:java -Dexec.args=14</code>.</p>
+</section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const ARGS = { pay: "PAY-77", ship: "BR555", cancel: "cliente desistiu", requestReturn: "tamanho errado" };
+  const VERB = { pay: "pagar", ship: "enviar", deliver: "entregar", cancel: "cancelar", requestReturn: "devolver" };
+  let impl = "after";
+  let o;
+  let entries;
+
+  // ---------- depois: State (espelha States.java) ----------
+  const refuse = (s, a) => { throw new Error("não dá para " + VERB[a] + " um pedido " + s.name); };
+  const AFTER = {
+    NOVO:      { pay: (s, id, fx) => { fx("pagamento " + id + " capturado"); return { name: "PAGO", cls: "Paid", paymentId: id }; },
+                 cancel: (s, r, fx) => { fx("cancelado: " + r + " (nada a estornar)"); return CANCELLED; } },
+    PAGO:      { ship: (s, code, fx) => { fx("etiqueta " + code + " gerada"); return { name: "ENVIADO", cls: "Shipped", paymentId: s.paymentId, trackingCode: code }; },
+                 cancel: (s, r, fx) => { fx("estorno de " + s.paymentId); fx("cancelado: " + r); return CANCELLED; } },
+    ENVIADO:   { deliver: (s, _, fx) => { fx("entrega confirmada (" + s.trackingCode + ")"); return { name: "ENTREGUE", cls: "Delivered", paymentId: s.paymentId }; } },
+    ENTREGUE:  { requestReturn: (s, r, fx) => { fx("coleta de devolução agendada: " + r); return { name: "EM_DEVOLUCAO", cls: "Returning", paymentId: s.paymentId }; } },
+    EM_DEVOLUCAO: { deliver: (s, _, fx) => { fx("produto recebido de volta; estorno de " + s.paymentId); return CANCELLED; } },
+    CANCELADO: {},
+  };
+  const CANCELLED = { name: "CANCELADO", cls: "CANCELLED (singleton)" };
+  const NEW = { name: "NOVO", cls: "NEW (singleton)" };
+
+  // ---------- antes: enum + ifs (espelha before/Order.java, com o bug) ----------
+  function beforeAct(a, fx) {
+    const st = o.status;
+    if (a === "pay") { if (st !== "NOVO") throw new Error("não dá para pagar um pedido " + st); o.paymentId = ARGS.pay; o.status = "PAGO"; fx("pagamento " + o.paymentId + " capturado"); }
+    else if (a === "ship") { if (st !== "PAGO") throw new Error("não dá para enviar um pedido " + st); o.trackingCode = ARGS.ship; o.status = "ENVIADO"; fx("etiqueta " + o.trackingCode + " gerada"); }
+    else if (a === "deliver") { if (st !== "ENVIADO") throw new Error("não dá para entregar um pedido " + st); o.status = "ENTREGUE"; fx("entrega confirmada"); }
+    else if (a === "cancel") {
+      if (st === "ENTREGUE" || st === "CANCELADO") throw new Error("não dá para cancelar um pedido " + st);
+      if (st === "PAGO" || st === "ENVIADO") fx("estorno de " + o.paymentId);
+      o.status = "CANCELADO"; fx("cancelado: " + ARGS.cancel);
+      if (st === "ENVIADO") o.bug = true;
+    }
+    else throw new Error("requestReturn() não existe no 'antes': seria um valor novo no enum e um if em cada método");
+  }
+
+  function reset() {
+    o = impl === "after" ? { state: NEW } : { status: "NOVO", paymentId: null, trackingCode: null, bug: false };
+    entries = [];
+    render();
+  }
+
+  function act(a) {
+    const before = impl === "after" ? o.state.name : o.status;
+    const fx = e => entries.push({ k: "e", t: e });
+    try {
+      if (impl === "after") {
+        const h = AFTER[o.state.name][a];
+        if (!h) refuse(o.state, a);
+        o.state = h(o.state, ARGS[a], fx);
+      } else beforeAct(a, fx);
+      const now = impl === "after" ? o.state.name : o.status;
+      entries.push({ k: "t", t: before + " --" + a + "--> " + now });
+    } catch (err) {
+      entries.push({ k: "x", t: "✗ " + err.message });
+    }
+    render();
+  }
+
+  function render() {
+    const name = impl === "after" ? o.state.name : o.status;
+    const svg = $("sfsm");
+    svg.setAttribute("class", impl);
+    svg.querySelectorAll(".st").forEach(r => r.classList.toggle("cur", r.id === "s-" + name));
+    $("implname").textContent = impl === "after" ? "State" : "enum + ifs";
+
+    const log = $("log");
+    log.replaceChildren();
+    if (!entries.length) { const li = document.createElement("li"); li.textContent = "pedido criado em NOVO. Escolha uma ação."; log.append(li); }
+    entries.slice(-12).forEach(en => { const li = document.createElement("li"); li.className = en.k; li.textContent = en.t; log.append(li); });
+
+    const v = $("verdict");
+    if (impl === "before" && o.bug) { v.className = "verdict bad"; v.textContent = "💥 O pedido ENVIADO foi cancelado e estornado: o produto está no caminhão e o dinheiro já voltou. O if de cancel() esqueceu um estado."; }
+    else if (impl === "before") { v.className = "verdict"; v.textContent = "Tente: pagar → enviar → cancelar."; }
+    else { v.className = "verdict ok"; v.textContent = "Ação fora do lugar cai no default da interface e é recusada. O estado não muda."; }
+
+    const dl = $("fields");
+    dl.replaceChildren();
+    const row = (k, val) => {
+      const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd");
+      if (val === null || val === undefined) { dd.textContent = "null"; dd.className = "null"; } else dd.textContent = val;
+      dl.append(dt, dd);
+    };
+    if (impl === "after") {
+      $("stclass").textContent = o.state.cls;
+      row("name()", '"' + o.state.name + '"');
+      if (o.state.paymentId) row("paymentId", o.state.paymentId);
+      if (o.state.trackingCode) row("trackingCode", o.state.trackingCode);
+      $("fieldhint").textContent = "Só aparecem os campos do record do estado atual. trackingCode existe apenas em Shipped.";
+    } else {
+      $("stclass").textContent = "Order (antes)";
+      row("status", o.status);
+      row("paymentId", o.paymentId);
+      row("trackingCode", o.trackingCode);
+      $("fieldhint").textContent = "Os três campos existem sempre. Quem lê precisa saber em que estado cada um vale alguma coisa.";
+    }
+  }
+
+  document.querySelectorAll("[data-act]").forEach(b => b.addEventListener("click", () => act(b.dataset.act)));
+  document.querySelectorAll("[data-impl]").forEach(b => b.addEventListener("click", () => {
+    impl = b.dataset.impl;
+    document.querySelectorAll("[data-impl]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    reset();
+  }));
+  $("reset").addEventListener("click", reset);
+  reset();
+})();
+</script>
+</html>

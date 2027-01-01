@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Builder</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="../assets/caderno.css">
+<style>
+/* Layout: família visual do caderno, acento violeta para os patterns criacionais (teal = comportamentais, âmbar = estruturais).
+   Ordem das seções em toda página: simulador → o problema (antes) → estrutura → fluxo → depois → Java moderno →
+   quando não usar → vizinhos → onde aparece → entrevista → rodando o exemplo. */
+:root {
+  --bg: #F3F2F8; --surface: #FFFFFF; --fg: #1B1830; --muted: #5E5A78; --line: #DAD6E8;
+  --accent: #7A3FB5; --accent-soft: #EEE4F8;
+  --ok: #1B8656; --ok-soft: #DDF1E6; --warn: #A86A00; --warn-soft: #F8EBCF; --bad: #C13838; --bad-soft: #F8E0E0;
+  --code-bg: #ECEAF3;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #110F1B; --surface: #1A1729; --fg: #E7E4F2; --muted: #A09BB8; --line: #302B45;
+    --accent: #C29BF2; --accent-soft: #2B1F42; --ok: #3EC085; --ok-soft: #12301F;
+    --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #141221;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #110F1B; --surface: #1A1729; --fg: #E7E4F2; --muted: #A09BB8; --line: #302B45;
+  --accent: #C29BF2; --accent-soft: #2B1F42; --ok: #3EC085; --ok-soft: #12301F;
+  --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #141221;
+  color-scheme: dark;
+}
+</style>
+<style>
+/* Extras do simulador do Builder: formulário, chips de header, painéis de código e passos do step builder. */
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 18px; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field label { font-size: 0.8rem; color: var(--muted); }
+.field input, .field select, .field textarea {
+  font: 400 0.85rem var(--font-mono); color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 9px; width: 100%; min-width: 0;
+}
+.field textarea { resize: vertical; min-height: 38px; }
+.field.wide { grid-column: 1 / -1; }
+.field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { font: 500 0.8rem var(--font-mono); padding: 5px 10px; border-radius: 999px; }
+.presets button { font-size: 0.8rem; padding: 6px 11px; }
+.panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .panels { grid-template-columns: minmax(0, 1fr); } }
+.panels pre { font-size: 0.74rem; padding: 12px 14px; white-space: pre; }
+.card .sub { font-size: 0.8rem; color: var(--muted); }
+.swap { display: inline-flex; gap: 6px; align-items: center; font-size: 0.82rem; color: var(--muted); cursor: pointer; }
+.swap input { accent-color: var(--accent); }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.steps li { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 4px 12px; align-items: baseline; font-size: 0.82rem; }
+@media (max-width: 560px) { .steps li { grid-template-columns: minmax(0, 1fr); } }
+.steps .st { font-family: var(--font-mono); font-size: 0.76rem; color: var(--muted); }
+.steps .ms { display: flex; flex-wrap: wrap; gap: 5px; }
+.steps .m { font-family: var(--font-mono); font-size: 0.74rem; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.steps .m.on { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+.result { font-family: var(--font-mono); font-size: 0.78rem; overflow-wrap: anywhere; }
+.sim .verdict { overflow-wrap: anywhere; }
+@media (max-width: 420px) { .form .field[style] { grid-column: 1 / -1 !important; } }
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <nav class="series" aria-label="Exemplos">
+    <a href="../index.html">índice</a>
+    <a href="01-factory-method.html">01 Factory Method</a>
+    <a href="02-abstract-factory.html">02 Abstract Factory</a>
+    <a href="03-builder.html" aria-current="page">03 Builder</a>
+    <a href="04-prototype.html">04 Prototype</a>
+    <a href="05-singleton.html">05 Singleton</a>
+    <a href="../nivel-2/06-adapter.html">06 Adapter</a>
+    <a href="../nivel-2/07-decorator.html">07 Decorator</a>
+    <a href="../nivel-2/08-proxy.html">08 Proxy</a>
+    <a href="../nivel-2/09-composite.html">09 Composite</a>
+    <a href="../nivel-2/10-facade.html">10 Facade</a>
+    <a href="../nivel-2/11-bridge.html">11 Bridge</a>
+    <a href="../nivel-2/12-flyweight.html">12 Flyweight</a>
+    <a href="../nivel-3/13-strategy.html">13 Strategy</a>
+    <a href="../nivel-3/14-state.html">14 State</a>
+    <a href="../nivel-3/15-command.html">15 Command</a>
+    <a href="../nivel-3/16-template-method.html">16 Template Method</a>
+    <a href="../nivel-3/17-chain-of-responsibility.html">17 Chain of Responsibility</a>
+    <a href="../nivel-3/18-memento.html">18 Memento</a>
+    <a href="../nivel-4/19-observer.html">19 Observer</a>
+    <a href="../nivel-4/20-mediator.html">20 Mediator</a>
+    <a href="../nivel-4/21-iterator.html">21 Iterator</a>
+    <a href="../nivel-4/22-visitor.html">22 Visitor</a>
+    <a href="../nivel-4/23-interpreter.html">23 Interpreter</a>
+    <a href="../nivel-5/24-mvvm.html">24 MVP e MVVM</a>
+    <a href="../nivel-5/25-store-reducer.html">25 Store e reducer (Flux e Redux)</a>
+  </nav>
+  <span class="eyebrow">03 · Nível 1 · Criar</span>
+  <h1>Builder</h1>
+  <p class="lede">Montar um objeto complexo passo a passo, com um nome para cada parte, e só entregar o resultado
+    quando ele estiver completo e válido. O exemplo é uma requisição HTTP: URL, método, headers, corpo, timeout e retries,
+    onde trocar dois <code>int</code> de lugar pode significar 30 cobranças repetidas no cartão de um cliente.</p>
+</header>
+
+<section aria-labelledby="sim-h">
+  <span class="eyebrow">Simulador</span>
+  <h2 id="sim-h">A mesma requisição montada de três jeitos</h2>
+  <p class="hint">Preencha o formulário. O primeiro painel mostra a chamada com construtor telescópico, o segundo gera o código com builder e o terceiro roda as mesmas validações de <code>HttpRequestSpec.Builder.build()</code>, com as mesmas mensagens do Java.</p>
+  <div class="sim">
+    <div>
+      <span class="group-label">Casos da demo</span>
+      <div class="seg presets" role="group" aria-label="Casos prontos">
+        <button type="button" data-preset="charge">cobrança (cenário 2)</button>
+        <button type="button" data-preset="simple">só o obrigatório</button>
+        <button type="button" data-preset="getbody">GET com corpo</button>
+        <button type="button" data-preset="nokey">POST com retry e sem chave</button>
+        <button type="button" data-preset="nine">retries = 9</button>
+        <button type="button" data-preset="http">url http</button>
+      </div>
+    </div>
+    <div class="form">
+      <div class="field"><label for="f-method">Método</label>
+        <select id="f-method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></div>
+      <div class="field" style="grid-column: span 2"><label for="f-url">URL</label><input id="f-url" type="text" spellcheck="false"></div>
+      <div class="field"><label for="f-timeout">Timeout (s)</label><input id="f-timeout" type="number" min="0" max="300" step="1"></div>
+      <div class="field"><label for="f-retries">Retries</label><input id="f-retries" type="number" min="0" max="12" step="1"></div>
+      <div class="field wide"><label for="f-body">Corpo JSON (vazio = sem corpo)</label><textarea id="f-body" rows="1" spellcheck="false"></textarea></div>
+      <div class="field wide"><span class="group-label" style="margin:0">Headers</span>
+        <div class="chips" id="chips" role="group" aria-label="Headers"></div></div>
+    </div>
+
+    <div class="panels">
+      <div class="card">
+        <h3>Antes <span>construtor telescópico</span></h3>
+        <label class="swap"><input type="checkbox" id="swap"> trocar a ordem de timeout e retries</label>
+        <pre id="tele-code"></pre>
+        <div class="sub">o objeto que nasceu</div>
+        <div class="result" id="tele-res"></div>
+        <div class="verdict" id="tele-verdict"></div>
+      </div>
+      <div class="card">
+        <h3>Depois <span>builder</span></h3>
+        <pre id="b-code"></pre>
+        <div class="sub">cada valor com nome; os omitidos vêm dos padrões (GET, 10 s, 0 retries)</div>
+      </div>
+      <div class="card">
+        <h3>build() <span>validação</span></h3>
+        <div class="verdict" id="b-verdict"></div>
+        <div class="sub">regras verificadas, na ordem do Java</div>
+        <ul class="steps" id="rules"></ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Step builder <span>os métodos que existem em cada passo</span></h3>
+      <ul class="steps" id="steps"></ul>
+      <div class="verdict" id="s-verdict"></div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="before-h">
+  <span class="eyebrow">O problema</span>
+  <h2 id="before-h">Antes: a escada de construtores e o JavaBean</h2>
+  <p>Há duas formas tradicionais de criar um objeto com muitos campos opcionais, e as duas falham de jeitos diferentes.
+    O construtor telescópico é seguro, mas ilegível. O JavaBean é legível, mas inseguro.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">builder/before/Request.java</span>
+<pre><span class="k">public</span> Request(String url)
+<span class="k">public</span> Request(String url, String method)
+<span class="k">public</span> Request(String url, String method, <span class="k">int</span> timeoutSeconds)
+<span class="k">public</span> Request(String url, String method, <span class="k">int</span> timeoutSeconds,
+               <span class="k">int</span> retries)
+<span class="k">public</span> Request(String url, String method, <span class="k">int</span> timeoutSeconds,
+               <span class="k">int</span> retries, String body,
+               Map&lt;String, String&gt; headers)
+
+<span class="c">// na chamada, qual número é qual?</span>
+<span class="bad"><span class="k">new</span> Request("https://api.pagamentos/charge", "POST", 3, 30);</span>
+<span class="c">// → POST ... timeout=3s retries=30</span></pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">builder/before/RequestBean.java</span>
+<pre>RequestBean template = <span class="k">new</span> RequestBean();
+template.setUrl("https://api.loja/produtos");
+
+RequestBean adminCall = template;  <span class="c">// "reaproveita o modelo"</span>
+adminCall.addHeader("Authorization", "Bearer admin-token");
+
+<span class="bad">template.send();  <span class="c">// GET ... [Authorization]</span></span>
+
+RequestBean half = <span class="k">new</span> RequestBean();
+half.setMethod("GET");
+half.setBody("{\"q\":1}");  <span class="c">// GET com corpo: ninguém reclama</span>
+<span class="bad">half.send();      <span class="c">// NullPointerException: faltou setUrl()</span></span></pre>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note bad"><h3>Parâmetros posicionais do mesmo tipo</h3><p>Timeout e retries são ambos <code>int</code>. A intenção era timeout de 30 s e 3 retries. Saiu timeout de 3 s e 30 tentativas de cobrança sem chave de idempotência. Compila, e o code review dificilmente pega.</p></div>
+    <div class="note bad"><h3>Objeto pela metade</h3><p>O JavaBean existe antes de estar pronto. <code>send()</code> sem URL estoura <code>NullPointerException</code> longe de onde o erro foi cometido, e GET com corpo passa sem aviso.</p></div>
+    <div class="note bad"><h3>Mutável e compartilhado</h3><p>Quem "reaproveita o modelo" altera o modelo de todo mundo. O token de admin vazou para a chamada pública porque as duas variáveis apontam para o mesmo objeto.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="struct-h">
+  <span class="eyebrow">Estrutura</span>
+  <h2 id="struct-h">Produto imutável, builder mutável e um único ponto de saída</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 380" role="img" aria-labelledby="struct-t">
+        <title id="struct-t">Diagrama de classes: o cliente chama HttpRequestSpec.builder(url), que devolve um Builder com métodos fluentes; build() valida e chama o construtor privado de HttpRequestSpec</title>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker>
+          <marker id="dia" viewBox="0 0 14 10" refX="13" refY="5" markerWidth="14" markerHeight="10" orient="auto"><path d="M1 5 L7 1 L13 5 L7 9 Z" class="mk"/></marker>
+        </defs>
+        <!-- Cliente -->
+        <rect x="20" y="40" width="170" height="70" rx="8" class="box"/>
+        <text x="105" y="62" text-anchor="middle" class="t-stereo">cliente</text>
+        <text x="105" y="82" text-anchor="middle" class="t-title">BuilderDemo</text>
+        <text x="105" y="100" text-anchor="middle" class="t-small">monta e usa a requisição</text>
+        <!-- Builder -->
+        <rect x="280" y="20" width="290" height="230" rx="8" class="box-accent"/>
+        <text x="425" y="42" text-anchor="middle" class="t-stereo">static final class (aninhada)</text>
+        <text x="425" y="60" text-anchor="middle" class="t-title">HttpRequestSpec.Builder</text>
+        <line x1="280" y1="70" x2="570" y2="70" class="divider"/>
+        <text x="292" y="90" class="t-mono">- url (final, validada já aqui)</text>
+        <text x="292" y="108" class="t-mono">- method = "GET", timeout = 10 s</text>
+        <text x="292" y="126" class="t-mono">- retries = 0, headers, body</text>
+        <line x1="280" y1="136" x2="570" y2="136" class="divider"/>
+        <text x="292" y="156" class="t-mono">+ method(m): Builder</text>
+        <text x="292" y="174" class="t-mono">+ header(k, v) / timeout(t): Builder</text>
+        <text x="292" y="192" class="t-mono">+ retries(n) / json(body): Builder</text>
+        <text x="292" y="216" class="t-mono" font-weight="600">+ build(): HttpRequestSpec</text>
+        <text x="292" y="236" class="t-small">valida regras entre campos</text>
+        <!-- Produto -->
+        <rect x="660" y="20" width="220" height="230" rx="8" class="box"/>
+        <text x="770" y="42" text-anchor="middle" class="t-stereo">produto · final</text>
+        <text x="770" y="60" text-anchor="middle" class="t-title">HttpRequestSpec</text>
+        <line x1="660" y1="70" x2="880" y2="70" class="divider"/>
+        <text x="672" y="90" class="t-mono">- final url, method</text>
+        <text x="672" y="108" class="t-mono">- final headers (Map.copyOf)</text>
+        <text x="672" y="126" class="t-mono">- final body, timeout, retries</text>
+        <line x1="660" y1="136" x2="880" y2="136" class="divider"/>
+        <text x="672" y="156" class="t-mono">- HttpRequestSpec(Builder)</text>
+        <text x="672" y="174" class="t-mono">+ static builder(url)</text>
+        <text x="672" y="192" class="t-mono">+ toBuilder(): Builder</text>
+        <text x="672" y="210" class="t-mono">+ getters, sem setters</text>
+        <!-- Setas -->
+        <path d="M190 75 H278" class="edge" marker-end="url(#arr)"/>
+        <text x="234" y="68" text-anchor="middle" class="t-small">usa</text>
+        <path d="M570 210 H658" class="edge" marker-end="url(#arr)"/>
+        <text x="614" y="202" text-anchor="middle" class="t-small">cria</text>
+        <path d="M660 100 H572" class="edge-dash" marker-end="url(#arr)"/>
+        <text x="614" y="92" text-anchor="middle" class="t-small">builder()</text>
+        <!-- Director (GoF) -->
+        <rect x="20" y="290" width="250" height="70" rx="8" class="box-soft"/>
+        <text x="145" y="312" text-anchor="middle" class="t-stereo">opcional, GoF original</text>
+        <text x="145" y="332" text-anchor="middle" class="t-title">Director</text>
+        <text x="145" y="350" text-anchor="middle" class="t-small">receita fixa de passos (ex.: "cobrança")</text>
+        <path d="M270 325 H360 V252" class="edge-faint" marker-end="url(#arr)"/>
+        <text x="420" y="300" class="t-small">O construtor do produto é privado: o único caminho até um</text>
+        <text x="420" y="318" class="t-small">HttpRequestSpec passa por build(). Por isso um objeto inválido</text>
+        <text x="420" y="336" class="t-small">não existe, e a lista de headers do produto não é a do builder.</text>
+      </svg>
+    </div>
+    <figcaption>As peças do Builder no estilo do Effective Java (item 2): o <b>builder</b> aninhado acumula estado mutável e oferece métodos fluentes; o <b>produto</b> é imutável e só tem construtor privado. O <b>Director</b> do GoF, que fixa uma receita de passos, aparece tracejado: quase não se usa em Java hoje, e o papel dele costuma ser um método de fábrica como <code>Requests.charge(pedido)</code>.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="flow-h">
+  <span class="eyebrow">Fluxo</span>
+  <h2 id="flow-h">Do builder(url) ao produto pronto</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 360" role="img" aria-labelledby="flow-t">
+        <title id="flow-t">Sequência: o cliente chama builder(url), encadeia métodos que devolvem o próprio builder, e build() valida e cria o produto com cópia defensiva dos headers</title>
+        <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker></defs>
+        <rect x="30" y="16" width="130" height="34" rx="6" class="box"/><text x="95" y="38" text-anchor="middle" class="t-title">Cliente</text>
+        <rect x="330" y="16" width="160" height="34" rx="6" class="box-accent"/><text x="410" y="38" text-anchor="middle" class="t-title">Builder</text>
+        <rect x="680" y="16" width="190" height="34" rx="6" class="box"/><text x="775" y="38" text-anchor="middle" class="t-title">HttpRequestSpec</text>
+        <line x1="95" y1="50" x2="95" y2="345" class="life"/><line x1="410" y1="50" x2="410" y2="345" class="life"/><line x1="775" y1="50" x2="775" y2="345" class="life"/>
+        <rect x="404" y="66" width="12" height="250" class="act"/>
+        <path d="M95 74 H402" class="edge" marker-end="url(#a2)"/><text x="248" y="68" text-anchor="middle" class="t-mono">builder("https://api.pagamentos/charge")</text>
+        <text x="425" y="88" class="t-small">não é https? IllegalArgumentException já aqui</text>
+        <rect x="60" y="100" width="380" height="92" rx="6" fill="none" stroke="var(--line)" stroke-width="1.2"/>
+        <text x="70" y="116" class="t-accent">CADA PASSO DEVOLVE this</text>
+        <path d="M95 136 H402" class="edge" marker-end="url(#a2)"/><text x="248" y="130" text-anchor="middle" class="t-mono">.method("POST").timeout(30 s).retries(3)</text>
+        <path d="M95 170 H402" class="edge" marker-end="url(#a2)"/><text x="248" y="164" text-anchor="middle" class="t-mono">.header("Idempotency-Key", …).json(…)</text>
+        <text x="455" y="160" class="t-small">nada é validado ainda: os campos podem</text>
+        <text x="455" y="176" class="t-small">chegar em qualquer ordem</text>
+        <path d="M95 220 H402" class="edge" marker-end="url(#a2)"/><text x="248" y="214" text-anchor="middle" class="t-mono">.build()</text>
+        <rect x="430" y="200" width="200" height="56" rx="6" class="box-soft"/>
+        <text x="440" y="218" class="t-small">método? corpo? timeout?</text>
+        <text x="440" y="234" class="t-small">retries? POST + retry → chave?</text>
+        <text x="440" y="250" class="t-bad">falhou: IllegalStateException</text>
+        <path d="M416 280 H767" class="edge" marker-end="url(#a2)"/><text x="590" y="274" text-anchor="middle" class="t-mono">new HttpRequestSpec(this)</text>
+        <text x="785" y="296" class="t-small">Map.copyOf(headers)</text>
+        <path d="M767 316 H103" class="edge-dash" marker-end="url(#a2)"/><text x="430" y="310" text-anchor="middle" class="t-small">produto imutável: POST … timeout=30s retries=3 headers=[Content-Type, Idempotency-Key]</text>
+      </svg>
+    </div>
+    <figcaption>Dois momentos de validação. Na entrada, <code>builder(url)</code> recusa o que é obrigatório e inválido por si só. Na saída, <code>build()</code> verifica as regras que cruzam campos, como POST com retry exigir <code>Idempotency-Key</code>, que nenhum setter isolado consegue checar. Entre os dois, o builder aceita tudo e em qualquer ordem.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="after-h">
+  <span class="eyebrow">Depois</span>
+  <h2 id="after-h">Builder com nomes, padrões e produto imutável</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">a chamada (BuilderDemo, cenário 2)</span>
+<pre>HttpRequestSpec charge = HttpRequestSpec.builder("https://api.pagamentos/charge")
+    .method("POST")
+<span class="hl">    .timeout(Duration.ofSeconds(30))</span>
+<span class="hl">    .retries(3)</span>
+    .header("Idempotency-Key", "pedido-1001")
+    .json("{\"valor\":25900}")
+    .build();
+<span class="c">// POST https://api.pagamentos/charge timeout=30s retries=3</span>
+<span class="c">//   headers=[Content-Type, Idempotency-Key] body=15B</span>
+
+HttpRequestSpec simple = HttpRequestSpec.builder("https://api.loja/produtos").build();
+<span class="c">// GET https://api.loja/produtos timeout=10s retries=0 headers=[]</span>
+
+HttpRequestSpec admin = simple.toBuilder()
+    .header("Authorization", "Bearer admin-token").build();
+<span class="c">// simple continua com headers=[]</span></pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">builder/after/HttpRequestSpec.java — build()</span>
+<pre><span class="k">public</span> HttpRequestSpec build() {
+  <span class="k">if</span> (!METHODS.contains(method))
+    <span class="k">throw new</span> IllegalStateException("método inválido: " + method);
+  <span class="k">if</span> (body != <span class="k">null</span> && (method.equals("GET") || method.equals("DELETE")))
+    <span class="k">throw new</span> IllegalStateException(method + " não leva corpo");
+  <span class="k">if</span> (timeout.isNegative() || timeout.isZero()
+      || timeout.compareTo(Duration.ofMinutes(2)) > 0)
+    <span class="k">throw new</span> IllegalStateException("timeout fora de (0, 2 min]: " + timeout);
+  <span class="k">if</span> (retries < 0 || retries > 5)
+    <span class="k">throw new</span> IllegalStateException("retries fora de [0, 5]: " + retries);
+<span class="hl">  <span class="c">// regra que cruza três campos</span></span>
+<span class="hl">  <span class="k">if</span> (retries > 0 && method.equals("POST")</span>
+<span class="hl">      && !headers.containsKey("Idempotency-Key"))</span>
+    <span class="k">throw new</span> IllegalStateException("POST com retry exige Idempotency-Key ...");
+  <span class="k">return new</span> HttpRequestSpec(<span class="k">this</span>);
+}
+
+<span class="k">private</span> HttpRequestSpec(Builder b) {
+  ...
+<span class="hl">  <span class="k">this</span>.headers = Map.copyOf(b.headers);  <span class="c">// cópia defensiva</span></span>
+}</pre>
+    </div>
+  </div>
+  <p>O que o builder compra: <b>nomes</b> na chamada (trocar timeout e retries passa a ser visível na leitura), <b>padrões</b> para o que é opcional,
+    um <b>ponto único de validação</b> com o objeto inteiro em mãos e um <b>produto imutável</b>. Depois de <code>build()</code>,
+    <code>simple.headers().put(...)</code> lança <code>UnsupportedOperationException</code>, e mexer no builder depois não altera o que ele já construiu.
+    <code>toBuilder()</code> resolve o "reaproveitar o modelo" do JavaBean sem compartilhar nada.</p>
+</section>
+
+<section aria-labelledby="modern-h">
+  <span class="eyebrow">Java moderno</span>
+  <h2 id="modern-h">Record com withers, e o step builder que transforma regra em tipo</h2>
+  <p>Para objetos pequenos, um <b>record</b> com construtor compacto já valida e faz a cópia defensiva, e os métodos <code>withX</code> derivam variações.
+    Para regras importantes, o <b>step builder</b> devolve uma interface diferente a cada passo. O erro que no builder comum aparece em
+    <code>build()</code>, em runtime, vira erro de compilação.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">builder/modern/Request.java</span>
+<pre><span class="k">public record</span> Request(String url, String method,
+    Map&lt;String, String&gt; headers, Duration timeout, <span class="k">int</span> retries) {
+
+  <span class="k">public</span> Request {                      <span class="c">// construtor compacto</span>
+    <span class="k">if</span> (!url.startsWith("https://")) <span class="k">throw</span> ...;
+    headers = Map.copyOf(headers);
+    <span class="k">if</span> (retries < 0 || retries > 5) <span class="k">throw</span> ...;
+  }
+
+  <span class="k">public static</span> Request get(String url) { ... }
+  <span class="k">public</span> Request withTimeout(Duration t) {
+    <span class="k">return new</span> Request(url, method, headers, t, retries);
+  }
+}
+
+<span class="k">var</span> slow = Request.get(url)
+    .withTimeout(Duration.ofSeconds(60)).withRetries(2);</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">builder/modern/StepBuilder.java</span>
+<pre><span class="k">interface</span> MethodStep {
+  OptionsStep get();
+  BodyStep    post();
+<span class="hl">  BodyStep    postWithRetry(String idempotencyKey, <span class="k">int</span> retries);</span>
+}
+<span class="k">interface</span> BodyStep    { OptionsStep json(String body); }
+<span class="k">interface</span> OptionsStep {
+  OptionsStep header(String k, String v);
+  OptionsStep timeout(Duration t);
+  Spec build();
+}
+
+StepBuilder.to("https://api.pagamentos/charge")
+    .postWithRetry("pedido-1001", 3)
+    .json("{\"valor\":25900}")
+    .timeout(Duration.ofSeconds(30))
+    .build();
+
+<span class="c">// StepBuilder.to(url).get().json(...)  → não compila</span>
+<span class="c">// StepBuilder.to(url).build()          → não compila</span></pre>
+    </div>
+  </div>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 170" role="img" aria-labelledby="steps-t">
+        <title id="steps-t">Passos do step builder: to(url) leva a MethodStep; get leva a OptionsStep; post e postWithRetry levam a BodyStep; json leva a OptionsStep; build gera Spec</title>
+        <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker></defs>
+        <rect x="20" y="60" width="110" height="44" rx="8" class="box-soft"/><text x="75" y="87" text-anchor="middle" class="t-mono">to(url)</text>
+        <rect x="190" y="60" width="140" height="44" rx="8" class="box-accent"/><text x="260" y="87" text-anchor="middle" class="t-title">MethodStep</text>
+        <rect x="430" y="110" width="130" height="44" rx="8" class="box-accent"/><text x="495" y="137" text-anchor="middle" class="t-title">BodyStep</text>
+        <rect x="620" y="20" width="140" height="44" rx="8" class="box-accent"/><text x="690" y="47" text-anchor="middle" class="t-title">OptionsStep</text>
+        <rect x="800" y="20" width="80" height="44" rx="8" class="box-ok"/><text x="840" y="47" text-anchor="middle" class="t-title">Spec</text>
+        <path d="M130 82 H188" class="edge" marker-end="url(#a3)"/>
+        <path d="M330 72 C420 40, 520 40, 618 42" class="edge" marker-end="url(#a3)"/><text x="470" y="38" text-anchor="middle" class="t-mono">get()</text>
+        <path d="M330 92 C370 120, 390 132, 428 132" class="edge" marker-end="url(#a3)"/><text x="340" y="146" class="t-mono">post() · postWithRetry(key, n)</text>
+        <path d="M560 128 C600 110, 640 90, 680 66" class="edge" marker-end="url(#a3)"/><text x="630" y="122" class="t-mono">json(body)</text>
+        <path d="M760 42 H798" class="edge" marker-end="url(#a3)"/><text x="779" y="80" text-anchor="middle" class="t-mono">build()</text>
+        <path d="M720 20 C720 2, 660 2, 660 20" class="edge" marker-end="url(#a3)"/><text x="690" y="12" text-anchor="middle" class="t-small">header · timeout</text>
+      </svg>
+    </div>
+    <figcaption>Typestate: cada caixa é uma interface, e só as setas existem como métodos. Não há seta de <code>OptionsStep</code> para <code>json()</code> depois de <code>get()</code>, e <code>postWithRetry</code> pede a chave como argumento, então "POST com retry sem chave" nem tem como ser escrito.</figcaption>
+  </figure>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Use</th><th>Quando</th><th>Custo</th></tr></thead>
+      <tbody>
+        <tr><td>Construtor / record</td><td>Até uns 4 campos, tipos diferentes entre si, todos obrigatórios.</td><td>Com mais campos, <code>new Request(url, m, h, t, r)</code> volta a ser posicional.</td></tr>
+        <tr><td>Record + withers</td><td>Valor pequeno do qual se derivam variações (<code>withTimeout</code>).</td><td>Um wither por campo; cada um cria um objeto novo.</td></tr>
+        <tr class="us"><td>Builder (after)</td><td>Muitos opcionais, campos do mesmo tipo, regras entre campos.</td><td>Uma classe a mais e duplicação dos campos no builder.</td></tr>
+        <tr><td>Step builder</td><td>Ordem ou combinação obrigatória que vale a pena garantir no compilador (APIs públicas, DSLs).</td><td>Uma interface por passo; difícil de evoluir quando as regras mudam.</td></tr>
+        <tr><td>Lombok <code>@Builder</code> / <code>@With</code></td><td>Remover o boilerplate do builder e dos withers.</td><td>Validação entre campos ainda precisa ser escrita à mão (no construtor).</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="when-h">
+  <span class="eyebrow">Trade-offs</span>
+  <h2 id="when-h">Quando não usar, e os erros comuns</h2>
+  <div class="notes">
+    <div class="note warn"><h3>Builder sem validação é só um JavaBean com outra sintaxe</h3><p>Se <code>build()</code> só faz <code>new Produto(this)</code>, metade do valor ficou na mesa. É o único lugar com o objeto inteiro em mãos: ponha as regras ali.</p></div>
+    <div class="note warn"><h3>Esquecer a cópia defensiva</h3><p>Sem <code>Map.copyOf</code>, o produto guarda a mesma lista do builder. Reusar o builder para um segundo <code>build()</code> altera o primeiro produto.</p></div>
+    <div class="note warn"><h3>Obrigatório disfarçado de opcional</h3><p>O que é obrigatório vai no método de entrada (<code>builder(url)</code>), não num setter que alguém pode esquecer. Se tudo for opcional, o erro só aparece no <code>build()</code>.</p></div>
+    <div class="note warn"><h3>Em outras linguagens, talvez você nem precise</h3><p>Kotlin, Python e C# têm argumentos nomeados com valor padrão: <code>Request(url, timeout = 30.seconds, retries = 3)</code> resolve a legibilidade sem classe extra. O Builder em Java existe em boa parte porque a linguagem não tem isso.</p></div>
+    <div class="note ok"><h3>Sinal de que vale a pena</h3><p>Mais de 4 parâmetros, dois ou mais do mesmo tipo seguidos, ou alguém já criou um terceiro construtor "só para não passar null".</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="near-h">
+  <span class="eyebrow">Vizinhos</span>
+  <h2 id="near-h">Builder, fábricas e Prototype</h2>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Pattern</th><th>Pergunta que responde</th><th>Diferença</th></tr></thead>
+      <tbody>
+        <tr class="us"><td>Builder</td><td>Como montar um objeto com muitas partes, passo a passo?</td><td>O cliente controla cada parte; o produto sai no fim, validado.</td></tr>
+        <tr><td><a href="01-factory-method.html">Factory Method</a></td><td>Qual classe concreta criar?</td><td>Cria numa chamada só; o foco é <em>qual</em> produto, não <em>como montar</em>.</td></tr>
+        <tr><td><a href="02-abstract-factory.html">Abstract Factory</a></td><td>Como criar uma família de objetos que combinam?</td><td>Vários produtos, cada um numa chamada. Um builder pode ser o que a fábrica usa por dentro.</td></tr>
+        <tr><td><a href="04-prototype.html">Prototype</a></td><td>Como criar parecido com um que já existe?</td><td>Copia e ajusta. <code>toBuilder()</code> é o encontro dos dois: parte de um produto pronto para derivar outro.</td></tr>
+        <tr><td>Fluent interface</td><td>—</td><td>É só o estilo de encadear chamadas. Todo builder moderno é fluente, mas nem toda API fluente é um builder (ex.: <code>Stream</code>).</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="mkt-h">
+  <span class="eyebrow">Mercado</span>
+  <h2 id="mkt-h">Como o mercado usa</h2>
+  <p>Em Java, Builder é o jeito padrão de montar objetos imutáveis com muitos campos: o JDK usa, os SDKs usam, e geradores de código (Lombok, Immutables, Protobuf) escrevem o builder por você. O que muda entre eles é onde fica a validação, o que acontece com valores padrão e se o builder pode ser reaproveitado.</p>
+    <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Onde</th><th>Builder</th><th>Detalhe</th></tr></thead>
+      <tbody>
+        <tr><td>JDK</td><td><code>java.net.http.HttpRequest.newBuilder(uri)</code></td><td>O mesmo desenho deste exemplo: obrigatório na entrada, <code>build()</code> devolve imutável</td></tr>
+        <tr><td>JDK</td><td><code>StringBuilder</code></td><td>Monta uma <code>String</code> imutável aos pedaços</td></tr>
+        <tr><td>JDK</td><td><code>Stream.builder()</code>, <code>Locale.Builder</code>, <code>Calendar.Builder</code></td><td><code>Locale.Builder</code> valida cada parte e lança <code>IllformedLocaleException</code></td></tr>
+        <tr><td>JDK</td><td><code>ProcessBuilder</code></td><td>Builder reutilizável: o mesmo builder dispara vários processos</td></tr>
+        <tr><td>Spring</td><td><code>UriComponentsBuilder</code>, <code>WebClient.builder()</code>, <code>RestClient.builder()</code></td><td>Clientes HTTP configurados em passos, depois imutáveis</td></tr>
+        <tr><td>Protobuf</td><td><code>Message.newBuilder()...build()</code></td><td>Mensagens geradas são imutáveis; o builder é o único jeito de criar</td></tr>
+        <tr><td>Jackson</td><td><code>JsonMapper.builder()</code></td><td>Configuração fechada antes de o mapper ser usado entre threads</td></tr>
+        <tr><td>Testes</td><td>Test data builders (<code>aPedido().pago().build()</code>)</td><td>Padrões sensatos e só o que importa para o teste aparece na chamada</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="cases">
+    <div class="case"><span class="who">JDK · java.net.http</span><h3>Obrigatório na entrada, imutável na saída</h3>
+      <p><b>Problema:</b> requisições HTTP com URI, método, headers, corpo e timeout, criadas em muitas threads.</p>
+      <p><b>Escolha:</b> <code>HttpRequest.newBuilder(uri)</code> e <code>HttpClient.newBuilder()</code>: o obrigatório vem no método de entrada, <code>build()</code> devolve um objeto imutável e compartilhável.</p>
+      <p><b>Por quê:</b> é exatamente o desenho do <code>HttpRequestSpec</code> do exemplo.</p>
+      <p><b>Trade-off:</b> não há timeout por padrão; uma requisição sem <code>.timeout(...)</code> espera o quanto o servidor quiser.</p></div>
+    <div class="case"><span class="who">Lombok · @Builder</span><h3>O builder gerado, e as suas pegadinhas</h3>
+      <p><b>Problema:</b> escrever e manter builders à mão para dezenas de classes.</p>
+      <p><b>Escolha:</b> <code>@Builder</code> gera o builder em tempo de compilação; <code>@Singular</code> gera métodos para adicionar a coleções e <code>toBuilder = true</code> deriva um objeto de outro.</p>
+      <p><b>Por quê:</b> elimina o boilerplate do cenário 2.</p>
+      <p><b>Trade-off:</b> não há <code>build()</code> com validação, a não ser que você escreva; e o valor de um campo inicializado na classe é ignorado pelo builder sem <code>@Builder.Default</code>.</p></div>
+    <div class="case"><span class="who">Protobuf · mensagens geradas</span><h3>O builder como único jeito de criar</h3>
+      <p><b>Problema:</b> mensagens trocadas entre serviços, que precisam ser imutáveis e compatíveis entre versões.</p>
+      <p><b>Escolha:</b> o código gerado tem só <code>newBuilder()...build()</code> e <code>toBuilder()</code>; o objeto final não tem setters.</p>
+      <p><b>Por quê:</b> a mensagem pode ser compartilhada entre threads e serializada sem medo de mudar no meio.</p>
+      <p><b>Trade-off:</b> no proto3, campo não preenchido é indistinguível do valor padrão (zero, string vazia) se não for declarado <code>optional</code>.</p></div>
+    <div class="case"><span class="who">Immutables · step builder</span><h3>Obrigatórios garantidos pelo compilador</h3>
+      <p><b>Problema:</b> esquecer um campo obrigatório só aparece em runtime, no <code>build()</code>.</p>
+      <p><b>Escolha:</b> geradores como o Immutables podem emitir um builder em etapas: cada método obrigatório devolve a interface da etapa seguinte, e <code>build()</code> só aparece no fim.</p>
+      <p><b>Por quê:</b> é o <code>StepBuilder</code> do cenário 4, sem escrever as interfaces à mão.</p>
+      <p><b>Trade-off:</b> a ordem dos obrigatórios vira parte da API, e mensagens de erro de compilação ficam mais difíceis de ler.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="cfg-h">
+  <span class="eyebrow">Ferramentas</span>
+  <h2 id="cfg-h">Tecnologias e configurações que importam</h2>
+  <p>As configurações abaixo decidem valores padrão, validação e o que acontece com coleções. Os valores padrão estão indicados só onde são estáveis e bem documentados; versões mudam, então confira a documentação da versão que você usa.</p>
+  <p class="hint">No celular, a tabela rola para o lado dentro do quadro.</p>
+  <div class="table-wrap"><table class="t cfg">
+    <thead><tr><th>ferramenta</th><th>parâmetro</th><th>efeito</th><th>padrão</th><th>armadilha comum</th></tr></thead>
+    <tbody>
+      <tr><td>Lombok</td><td class="param"><code>@Builder.Default</code></td><td>mantém o valor inicial do campo quando o builder não o define</td><td>sem a anotação, o builder usa zero ou <code>null</code></td><td><code>private int retries = 3;</code> vira 0 em todo objeto criado pelo builder</td></tr>
+      <tr><td>Lombok</td><td class="param"><code>@Singular</code></td><td>gera <code>header(k, v)</code> além de <code>headers(map)</code>, e coleções imutáveis no produto</td><td>sem a anotação, a coleção do builder é passada direto</td><td>sem <code>@Singular</code>, o produto guarda a mesma lista que o chamador continua alterando</td></tr>
+      <tr><td>Lombok</td><td class="param"><code>@Builder(toBuilder = true)</code></td><td>deriva um objeto novo a partir de um pronto</td><td><code>false</code></td><td>derivar e esquecer que o novo objeto herdou um campo sensível (token) do original</td></tr>
+      <tr><td>JDK</td><td class="param"><code>HttpRequest.Builder.timeout(Duration)</code> · <code>HttpClient.Builder.connectTimeout</code></td><td>prazo da resposta e da conexão</td><td>sem limite</td><td>requisição sem timeout prende uma thread enquanto o servidor não responde</td></tr>
+      <tr><td>Jackson</td><td class="param"><code>@JsonDeserialize(builder = X.Builder.class)</code> · <code>@JsonPOJOBuilder(withPrefix = "")</code></td><td>desserializa JSON pelo builder, mantendo o produto imutável</td><td>prefixo <code>with</code></td><td>métodos do builder sem prefixo e o Jackson não acha nenhum: campos ignorados em silêncio</td></tr>
+      <tr><td>Jackson</td><td class="param"><code>FAIL_ON_UNKNOWN_PROPERTIES</code></td><td>falha ao receber campo que o produto não conhece</td><td><code>true</code> (no Spring Boot, <code>false</code>)</td><td>contar com o erro para detectar campo digitado errado e descobrir que o Boot desliga a falha</td></tr>
+      <tr><td>Immutables</td><td class="param"><code>@Value.Style(stagedBuilder = true)</code></td><td>gera step builder para os atributos obrigatórios</td><td><code>false</code></td><td>trocar a ordem dos atributos na classe e quebrar quem já usava o builder</td></tr>
+      <tr><td>Protobuf</td><td class="param"><code>optional</code> em campos proto3 · <code>hasX()</code></td><td>distingue "não preenchido" de "valor padrão"</td><td>sem presença</td><td>um <code>retries = 0</code> intencional é lido como "não informado" e trocado pelo padrão do servidor</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="lombok-h">
+  <span class="eyebrow">Onde aparece</span>
+  <h2 id="lombok-h">Builder gerado com validação, na prática</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">Request.java · Lombok numa classe: padrões, mas sem validação</span>
+<pre><span class="k">@Value</span>
+<span class="k">@Builder</span>(toBuilder = <span class="k">true</span>)
+<span class="k">class</span> Request {
+  <span class="k">@NonNull</span> URI url;
+  <span class="k">@Builder.Default</span> String method = <span class="c">"GET"</span>;
+<span class="hl">  <span class="k">@Builder.Default</span> Duration timeout = Duration.ofSeconds(5);</span>
+  <span class="k">@Builder.Default</span> <span class="k">int</span> retries = 0;
+  <span class="k">@Singular</span> Map&lt;String, String&gt; headers;
+  <span class="c">// o build() gerado só chama o construtor:</span>
+  <span class="c">// "POST com retry sem Idempotency-Key" passa</span>
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">Request.java · Lombok num record: o build() passa pela validação</span>
+<pre><span class="k">@Builder</span>(toBuilder = <span class="k">true</span>)
+<span class="k">record</span> Request(URI url, String method, Duration timeout,
+               <span class="k">int</span> retries, <span class="k">@Singular</span> Map&lt;String, String&gt; headers) {
+  Request {   <span class="c">// construtor compacto: roda em todo build()</span>
+    Objects.requireNonNull(url, <span class="c">"url"</span>);
+    method  = method  == <span class="k">null</span> ? <span class="c">"GET"</span> : method;
+    timeout = timeout == <span class="k">null</span> ? Duration.ofSeconds(5) : timeout;
+<span class="hl">    <span class="k">if</span> (retries &gt; 0 &amp;&amp; method.equals(<span class="c">"POST"</span>) &amp;&amp; !headers.containsKey(<span class="c">"Idempotency-Key"</span>))</span>
+<span class="hl">      <span class="k">throw new</span> IllegalArgumentException(<span class="c">"POST com retry exige Idempotency-Key"</span>);</span>
+  }
+}</pre>
+      <p class="hint">A regra do POST com retry é a das "30 cobranças repetidas" do exemplo: ela só pode ficar num lugar que vê o objeto inteiro. Em records, <code>@Builder.Default</code> não existe; os padrões vão para o construtor compacto.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="prod-h">
+  <span class="eyebrow">Operação</span>
+  <h2 id="prod-h">Em produção</h2>
+  <div class="notes">
+    <div class="note"><h3>Valores padrão explícitos e seguros</h3><p>Timeout, retries e tamanhos de pool com padrão definido no builder. "Sem timeout" nunca deveria ser o padrão de um cliente que vai para produção.</p></div>
+    <div class="note"><h3>Valide uma vez, no fim</h3><p>Regras que cruzam campos (POST com retry exige chave de idempotência) ficam no <code>build()</code> ou no construtor compacto. Validar em cada setter do builder não pega a combinação.</p></div>
+    <div class="note"><h3>Builder não é compartilhado</h3><p>O builder é mutável e não é thread-safe. Guarde o produto em campos estáticos ou beans, nunca o builder; e não reuse um builder entre requisições.</p></div>
+    <div class="note"><h3>Cuidado com toBuilder e dados sensíveis</h3><p>Derivar uma requisição de outra copia headers de autenticação. Revise o que o objeto original carrega antes de usá-lo como modelo.</p></div>
+    <div class="note"><h3>Test data builders também têm padrão</h3><p>Nos testes, <code>aPedido().pago().build()</code> com padrões sensatos deixa à vista só o que importa para o caso. Mantenha esses builders junto do código de teste, não no código de produção.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="iv-h">
+  <span class="eyebrow">Entrevista</span>
+  <h2 id="iv-h">Perguntas que aparecem em entrevista</h2>
+  <div>
+    <h3 class="iv-group">Básicas</h3>
+    <details><summary>Por que não usar só setters?</summary><p>Porque o JavaBean existe antes de estar pronto e continua mutável depois. Não há um momento para validar o objeto inteiro, ele pode ser usado pela metade (o <code>NullPointerException</code> do <code>send()</code> sem URL) e quem compartilha a referência compartilha as mudanças (o token de admin que vazou). O builder separa a fase mutável (o builder) da fase pronta (o produto imutável).</p></details>
+    <details><summary>Qual a diferença entre o Builder do GoF e o do Effective Java?</summary><p>O GoF descreve um <b>Director</b> que conhece a receita de passos e um builder abstrato com várias implementações (o mesmo roteiro produzindo, por exemplo, RTF ou texto puro). O do Effective Java (item 2) é uma classe aninhada com métodos fluentes, focada em criar um único tipo com muitos parâmetros opcionais. O segundo é o que se usa quase sempre em Java.</p></details>
+    <details><summary>Quando um record substitui o builder?</summary><p>Quando há poucos campos, de tipos diferentes, e quase todos obrigatórios. O construtor compacto valida e copia, e os withers derivam variações. Passando de 4 ou 5 campos, ou com dois <code>int</code> seguidos, a chamada volta a ser posicional e o builder volta a valer a pena.</p></details>
+
+    <h3 class="iv-group">Aprofundamento</h3>
+    <details><summary>Onde fica a validação, nos métodos do builder ou no build()?</summary><p>Nos dois, com papéis diferentes. O que é inválido por si só pode falhar cedo (a URL que não é https falha em <code>builder(url)</code>). O que depende de mais de um campo só pode ser verificado em <code>build()</code>: "POST com retry exige Idempotency-Key" envolve método, retries e headers.</p></details>
+    <details><summary>Builder deixa o produto thread-safe?</summary><p>O produto, sim, se for imutável de verdade: campos <code>final</code> e coleções copiadas (<code>Map.copyOf</code>). O builder, não: é um objeto mutável comum e não deve ser compartilhado entre threads enquanto está sendo montado.</p></details>
+    <details><summary>O que é um step builder e qual o custo?</summary><p>Um builder em que cada método devolve uma interface diferente, de modo que só os métodos válidos naquele passo existem. A regra vira tipo e o erro vira erro de compilação. O custo é uma interface por passo e uma API difícil de mudar: uma regra nova pode exigir redesenhar a cadeia inteira.</p></details>
+
+    <h3 class="iv-group">Follow-ups do entrevistador</h3>
+    <details><summary>Usamos Lombok <code>@Builder</code> e, depois de um deploy, todas as chamadas passaram a ser feitas sem retry. O campo tinha <code>= 3</code>. O que houve?</summary>
+      <p>Sem <code>@Builder.Default</code>, o Lombok ignora o inicializador do campo: quem usa o builder e não chama <code>.retries(...)</code> recebe 0. O <code>= 3</code> só vale para o construtor sem argumentos.</p>
+      <p class="fu"><b>Follow-up:</b> "Como pegar isso antes?" Um teste que monta o objeto pelo builder sem definir nada e confere os padrões; o Lombok também emite um aviso de compilação, que costuma ser ignorado.</p>
+      <p class="pit"><b>Erro comum:</b> corrigir passando <code>.retries(3)</code> em cada chamada.</p></details>
+    <details><summary>Dois objetos criados pelo mesmo builder passaram a ter os mesmos headers, e um deles nem deveria ter autenticação. Por quê?</summary>
+      <p>O builder guardou a referência ao mapa, e o produto também. Reusar o builder e alterar o mapa mudou os dois produtos. Faltou cópia defensiva no <code>build()</code> (<code>Map.copyOf</code>).</p>
+      <p class="fu"><b>Follow-up:</b> "E se o builder for reusado de propósito?" Então o <code>build()</code> copia tudo e o builder documenta que pode ser reusado, como o <code>ProcessBuilder</code>.</p>
+      <p class="pit"><b>Erro comum:</b> expor o <code>Map</code> do produto por um getter que devolve a coleção mutável.</p></details>
+    <details><summary>A API recebe um JSON e o objeto montado pelo builder vem com campos nulos, sem erro. O que verificar?</summary>
+      <p>O mapeamento do Jackson para o builder: o prefixo esperado (<code>with</code> por padrão), a anotação <code>@JsonPOJOBuilder</code> e se <code>FAIL_ON_UNKNOWN_PROPERTIES</code> está desligado (como no Spring Boot), o que esconde campos que não foram associados.</p>
+      <p class="fu"><b>Follow-up:</b> "Como garantir que obrigatório chegou?" Validação no <code>build()</code> ou Bean Validation no DTO de entrada, que vira 400 em vez de objeto incompleto.</p>
+      <p class="pit"><b>Erro comum:</b> tornar todos os campos opcionais para "o JSON passar".</p></details>
+  </div>
+</section>
+
+<section aria-labelledby="run-h">
+  <span class="eyebrow">Rodando o exemplo</span>
+  <h2 id="run-h">Demo em 4 cenários</h2>
+<pre>./mvnw -q compile exec:java -Dexec.args=builder</pre>
+  <ul class="plain">
+    <li><b>Cenário 1</b>: <code>new Request(url, "POST", 3, 30)</code> vira timeout de 3 s com 30 retries; o JavaBean compartilhado vaza o token de admin; o JavaBean pela metade estoura <code>NullPointerException</code>.</li>
+    <li><b>Cenário 2</b>: a cobrança montada com builder, a requisição só com o obrigatório (padrões) e <code>toBuilder()</code> derivando a versão admin sem alterar a original.</li>
+    <li><b>Cenário 3</b>: <code>build()</code> recusando GET com corpo, POST com retry sem chave e retries = 9, e aceitando POST com retry e com chave.</li>
+    <li><b>Cenário 4</b>: o record com withers, o step builder tipado e o <code>HttpRequest.newBuilder</code> do JDK.</li>
+  </ul>
+  <p class="hint">Código em <code>src/main/java/gof/builder</code>, com os subpacotes <code>before</code>, <code>after</code> e <code>modern</code>.</p>
+  <p class="hint">Para rodar: no IntelliJ, abra <code>src/main/java/gof/builder/BuilderDemo.java</code> e clique em Run. No terminal: <code>./mvnw -q compile exec:java -Dexec.args=03</code>.</p>
+</section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const HEADERS = [
+    { k: "Idempotency-Key", v: "pedido-1001" },
+    { k: "Authorization", v: "Bearer admin-token" },
+    { k: "Accept", v: "application/json" },
+  ];
+  const state = { method: "POST", url: "https://api.pagamentos/charge", timeout: 30, retries: 3, body: "{\"valor\":25900}", headers: { "Idempotency-Key": true } };
+  const PRESETS = {
+    charge:  { method: "POST", url: "https://api.pagamentos/charge", timeout: 30, retries: 3, body: "{\"valor\":25900}", headers: { "Idempotency-Key": true } },
+    simple:  { method: "GET", url: "https://api.loja/produtos", timeout: 10, retries: 0, body: "", headers: {} },
+    getbody: { method: "GET", url: "https://api.x/y", timeout: 10, retries: 0, body: "{}", headers: {} },
+    nokey:   { method: "POST", url: "https://api.x/y", timeout: 10, retries: 3, body: "{}", headers: {} },
+    nine:    { method: "PUT", url: "https://api.x/y", timeout: 10, retries: 9, body: "{}", headers: {} },
+    http:    { method: "GET", url: "http://api.loja/produtos", timeout: 10, retries: 0, body: "", headers: {} },
+  };
+
+  const chips = $("chips");
+  HEADERS.forEach(h => {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.k = h.k; b.textContent = h.k;
+    b.addEventListener("click", () => { state.headers[h.k] = !state.headers[h.k]; render(); });
+    chips.append(b);
+  });
+
+  const fm = $("f-method"), fu = $("f-url"), ft = $("f-timeout"), fr = $("f-retries"), fb = $("f-body");
+  fm.addEventListener("change", () => { state.method = fm.value; render(); });
+  fu.addEventListener("input", () => { state.url = fu.value; render(false); });
+  ft.addEventListener("input", () => { state.timeout = ft.value === "" ? 0 : Math.trunc(+ft.value); render(false); });
+  fr.addEventListener("input", () => { state.retries = fr.value === "" ? 0 : Math.trunc(+fr.value); render(false); });
+  fb.addEventListener("input", () => { state.body = fb.value; render(false); });
+  $("swap").addEventListener("change", () => render(false));
+  document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => {
+    const p = PRESETS[b.dataset.preset];
+    Object.assign(state, JSON.parse(JSON.stringify(p)));
+    render();
+  }));
+
+  const q = s => "\"" + s.replace(/\\/g, "\\\\").replace(/"/g, "\\\"") + "\"";
+  // Duration.toString() do Java: PT30S, PT2M30S, PT0S
+  function isoDur(sec) {
+    if (sec === 0) return "PT0S";
+    const neg = sec < 0; let s = Math.abs(sec);
+    const h = Math.floor(s / 3600); s -= h * 3600; const m = Math.floor(s / 60); s -= m * 60;
+    const sign = neg ? "-" : "";
+    return "PT" + (h ? sign + h + "H" : "") + (m ? sign + m + "M" : "") + (s ? sign + s + "S" : "");
+  }
+  const activeHeaders = () => HEADERS.filter(h => state.headers[h.k]);
+  const hasBody = () => state.body.length > 0;
+
+  function telescoping() {
+    const swap = $("swap").checked;
+    const t = state.timeout, r = state.retries;
+    const a = swap ? r : t, b = swap ? t : r;   // posição 3 = timeout, posição 4 = retries
+    const hs = activeHeaders();
+    let call, obj = { timeout: 10, retries: 0 };
+    if (hasBody() || hs.length) {
+      const map = hs.length ? "Map.of(" + hs.map(h => q(h.k) + ", " + q(h.v)).join(", ") + ")" : "Map.of()";
+      call = "new Request(" + q(state.url) + ",\n            " + q(state.method) + ", " + a + ", " + b + ",\n            " +
+        (hasBody() ? q(state.body) : "null") + ",\n            " + map + ");";
+      obj = { timeout: a, retries: b };
+    } else if (r !== 0 || swap) {
+      call = "new Request(" + q(state.url) + ",\n            " + q(state.method) + ", " + a + ", " + b + ");";
+      obj = { timeout: a, retries: b };
+    } else if (t !== 10) {
+      call = "new Request(" + q(state.url) + ",\n            " + q(state.method) + ", " + t + ");";
+      obj = { timeout: t, retries: 0 };
+    } else if (state.method !== "GET") {
+      call = "new Request(" + q(state.url) + ", " + q(state.method) + ");";
+    } else {
+      call = "new Request(" + q(state.url) + ");";
+    }
+    $("tele-code").textContent = call;
+    $("tele-res").textContent = state.method + " " + state.url + " timeout=" + obj.timeout + "s retries=" + obj.retries;
+    const v = $("tele-verdict");
+    if (swap && t !== r) {
+      v.className = "verdict bad";
+      v.textContent = "Compilou. A intenção era timeout " + t + " s e " + r + " retries; nasceu timeout " + obj.timeout + " s e " + obj.retries + " retries. Os dois são int: ninguém percebe.";
+    } else {
+      v.className = "verdict";
+      v.textContent = "Nenhuma validação: o construtor aceita qualquer combinação. Marque \"trocar a ordem\" para ver o erro que compila.";
+    }
+  }
+
+  function builderCode() {
+    const lines = ["HttpRequestSpec.builder(" + q(state.url) + ")"];
+    if (state.method !== "GET") lines.push("    .method(" + q(state.method) + ")");
+    if (state.timeout !== 10) lines.push("    .timeout(Duration.ofSeconds(" + state.timeout + "))");
+    if (state.retries !== 0) lines.push("    .retries(" + state.retries + ")");
+    activeHeaders().forEach(h => lines.push("    .header(" + q(h.k) + ", " + q(h.v) + ")"));
+    if (hasBody()) lines.push("    .json(" + q(state.body) + ")");
+    lines.push("    .build();");
+    $("b-code").textContent = lines.join("\n");
+  }
+
+  function validate() {
+    const rules = [];
+    const fail = (name, msg, type) => ({ name, ok: false, msg, type });
+    const pass = name => ({ name, ok: true });
+    let error = null;
+    // 1. builder(url): IllegalArgumentException na entrada
+    if (!state.url.startsWith("https://")) {
+      error = { type: "IllegalArgumentException", where: "builder(url)", msg: "url precisa ser https: " + state.url };
+      rules.push(fail("url https (em builder())", error.msg));
+    } else rules.push(pass("url https (em builder())"));
+    const checks = [
+      ["método válido", () => ["GET", "POST", "PUT", "PATCH", "DELETE"].includes(state.method) ? null : "método inválido: " + state.method],
+      ["GET/DELETE sem corpo", () => hasBody() && (state.method === "GET" || state.method === "DELETE") ? state.method + " não leva corpo" : null],
+      ["timeout em (0, 2 min]", () => state.timeout <= 0 || state.timeout > 120 ? "timeout fora de (0, 2 min]: " + isoDur(state.timeout) : null],
+      ["retries em [0, 5]", () => state.retries < 0 || state.retries > 5 ? "retries fora de [0, 5]: " + state.retries : null],
+      ["POST + retry → Idempotency-Key", () => state.retries > 0 && state.method === "POST" && !state.headers["Idempotency-Key"] ? "POST com retry exige Idempotency-Key (senão o retry pode cobrar duas vezes)" : null],
+    ];
+    for (const [name, fn] of checks) {
+      if (error) { rules.push({ name, skip: true }); continue; }
+      const m = fn();
+      if (m) { error = { type: "IllegalStateException", where: "build()", msg: m }; rules.push(fail(name, m)); }
+      else rules.push(pass(name));
+    }
+    const ul = $("rules");
+    ul.replaceChildren();
+    rules.forEach(r => {
+      const li = document.createElement("li");
+      const a = document.createElement("span"); a.className = "st"; a.textContent = r.skip ? "· não chegou" : r.ok ? "✓" : "✗ parou aqui";
+      const b = document.createElement("span"); b.textContent = r.name;
+      if (r.skip) b.style.color = "var(--muted)";
+      if (r.ok === false) b.style.color = "var(--bad)";
+      li.append(a, b); ul.append(li);
+    });
+    const v = $("b-verdict");
+    if (error) {
+      v.className = "verdict bad";
+      v.textContent = "✗ " + error.type + " em " + error.where + ": " + error.msg;
+    } else {
+      const keys = activeHeaders().map(h => h.k);
+      if (hasBody()) keys.push("Content-Type");
+      keys.sort();   // Map.copyOf não garante ordem; ordem estável aqui só para leitura
+      v.className = "verdict ok";
+      v.textContent = "✓ " + state.method + " " + state.url + " timeout=" + state.timeout + "s retries=" + state.retries +
+        " headers=[" + keys.join(", ") + "]" + (hasBody() ? " body=" + state.body.length + "B" : "");
+    }
+  }
+
+  function steps() {
+    const m = state.method, key = state.headers["Idempotency-Key"], r = state.retries;
+    let path = null, reason = null;
+    if (m === "GET") {
+      if (hasBody()) reason = "GET com corpo: depois de get() o passo é OptionsStep, que não tem json(). Não compila.";
+      else if (r > 0) reason = "O step builder deste exemplo não oferece retry em GET: não existe um método para isso.";
+      else path = "get";
+    } else if (m === "POST") {
+      if (!hasBody()) reason = "post() leva a BodyStep, cujo único método é json(): POST sem corpo não chega a build().";
+      else if (r > 0 && !key) reason = "POST com retry sem chave não tem como ser escrito: postWithRetry(key, n) pede a chave como argumento.";
+      else path = r > 0 ? "postWithRetry" : "post";
+    } else {
+      reason = m + " não existe no MethodStep deste exemplo (só get, post e postWithRetry). Não compila.";
+    }
+    const rows = [
+      { st: "to(url) → MethodStep", ms: ["get()", "post()", "postWithRetry(key, n)"], on: path === "get" ? "get()" : path === "post" ? "post()" : path === "postWithRetry" ? "postWithRetry(key, n)" : null },
+    ];
+    if (path && path !== "get") rows.push({ st: "BodyStep", ms: ["json(body)"], on: "json(body)" });
+    if (path) {
+      const opts = [];
+      activeHeaders().filter(h => !(path === "postWithRetry" && h.k === "Idempotency-Key")).forEach(() => opts.push("header"));
+      if (state.timeout !== 10) opts.push("timeout");
+      rows.push({ st: "OptionsStep", ms: ["header(k, v)", "timeout(t)", "build()"], on: "build()", also: opts });
+    }
+    const ul = $("steps");
+    ul.replaceChildren();
+    rows.forEach(r => {
+      const li = document.createElement("li");
+      const a = document.createElement("span"); a.className = "st"; a.textContent = r.st;
+      const b = document.createElement("span"); b.className = "ms";
+      r.ms.forEach(name => {
+        const c = document.createElement("span");
+        const used = name === r.on || (r.also && ((name.startsWith("header") && r.also.includes("header")) || (name.startsWith("timeout") && r.also.includes("timeout"))));
+        c.className = "m" + (used ? " on" : ""); c.textContent = name; b.append(c);
+      });
+      li.append(a, b); ul.append(li);
+    });
+    const v = $("s-verdict");
+    if (path) {
+      const call = ["StepBuilder.to(" + q(state.url) + ")"];
+      if (path === "get") call.push(".get()");
+      else if (path === "post") call.push(".post()", ".json(…)");
+      else call.push(".postWithRetry(" + q("pedido-1001") + ", " + r + ")", ".json(…)");
+      activeHeaders().filter(h => !(path === "postWithRetry" && h.k === "Idempotency-Key")).forEach(h => call.push(".header(" + q(h.k) + ", …)"));
+      if (state.timeout !== 10) call.push(".timeout(Duration.ofSeconds(" + state.timeout + "))");
+      call.push(".build()");
+      v.className = "verdict ok";
+      v.textContent = "Compila: " + call.join("");
+    } else {
+      v.className = "verdict bad";
+      v.textContent = reason;
+    }
+  }
+
+  function render(syncForm = true) {
+    if (syncForm) {
+      fm.value = state.method; fu.value = state.url; ft.value = state.timeout; fr.value = state.retries; fb.value = state.body;
+    }
+    chips.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(!!state.headers[b.dataset.k])));
+    telescoping();
+    builderCode();
+    validate();
+    steps();
+  }
+  render();
+})();
+</script>
+</html>

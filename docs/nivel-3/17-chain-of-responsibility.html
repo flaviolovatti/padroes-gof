@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chain of Responsibility</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="../assets/caderno.css">
+<style>
+/* Layout: família visual do caderno, acento teal para os patterns comportamentais (âmbar para os estruturais).
+   Ordem das seções em toda página: simulador → o problema (antes) → estrutura → fluxo → depois → Java moderno →
+   quando não usar → vizinhos → onde aparece → entrevista → rodando o exemplo. */
+:root {
+  --bg: #F1F5F5; --surface: #FFFFFF; --fg: #152424; --muted: #566A6A; --line: #D2DEDD;
+  --accent: #0E7C78; --accent-soft: #DDF0EE;
+  --ok: #1B8656; --ok-soft: #DDF1E6; --warn: #A86A00; --warn-soft: #F8EBCF; --bad: #C13838; --bad-soft: #F8E0E0;
+  --code-bg: #E8EFEE;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0D1615; --surface: #152120; --fg: #E2ECEB; --muted: #95AAA8; --line: #283A38;
+    --accent: #3CC6BF; --accent-soft: #123331; --ok: #3EC085; --ok-soft: #12301F;
+    --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #101B1A;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0D1615; --surface: #152120; --fg: #E2ECEB; --muted: #95AAA8; --line: #283A38;
+  --accent: #3CC6BF; --accent-soft: #123331; --ok: #3EC085; --ok-soft: #12301F;
+  --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #101B1A;
+  color-scheme: dark;
+}
+</style>
+<style>
+/* Complemento desta página: a corrente do simulador (elos em fila, com o caminho do pedido) e os presets de clientes. */
+.chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.chain li { position: relative; flex: 1 1 120px; min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; background: var(--surface); transition: background .2s, border-color .2s, opacity .2s; }
+.chain li b { font-size: 0.86rem; overflow-wrap: anywhere; }
+.chain li code { font-size: 0.72rem; color: var(--muted); overflow-wrap: anywhere; }
+.chain li .st { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); }
+.chain li.pass { border-color: var(--fg); }
+.chain li.pass .st::before { content: "→ "; }
+.chain li.ok { border: 2px solid var(--ok); background: var(--ok-soft); }
+.chain li.ok .st { color: var(--ok); font-weight: 600; }
+.chain li.no { border: 2px solid var(--bad); background: var(--bad-soft); }
+.chain li.no .st { color: var(--bad); font-weight: 600; }
+.chain li.idle { opacity: 0.45; }
+.chain li.cut { opacity: 0.45; border-style: dashed; border-color: var(--bad); }
+.chain li.guard::after { content: "fixo"; position: absolute; top: 6px; right: 8px; font-family: var(--font-mono); font-size: 0.62rem; color: var(--accent); }
+.chain.ifs li { flex-basis: 100%; flex-direction: row; justify-content: space-between; gap: 12px; padding: 6px 10px; }
+.chain.ifs li code { font-size: 0.76rem; color: var(--fg); }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.presets button { padding: 5px 10px; font-size: 0.8rem; }
+.result { font-size: 0.95rem; display: flex; flex-direction: column; gap: 6px; }
+.result .path { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
+.result .msg { font-size: 0.88rem; border-left: 3px solid var(--line); padding-left: 10px; color: var(--muted); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <nav class="series" aria-label="Exemplos">
+    <a href="../index.html">índice</a>
+    <a href="../nivel-1/01-factory-method.html">01 Factory Method</a>
+    <a href="../nivel-1/02-abstract-factory.html">02 Abstract Factory</a>
+    <a href="../nivel-1/03-builder.html">03 Builder</a>
+    <a href="../nivel-1/04-prototype.html">04 Prototype</a>
+    <a href="../nivel-1/05-singleton.html">05 Singleton</a>
+    <a href="../nivel-2/06-adapter.html">06 Adapter</a>
+    <a href="../nivel-2/07-decorator.html">07 Decorator</a>
+    <a href="../nivel-2/08-proxy.html">08 Proxy</a>
+    <a href="../nivel-2/09-composite.html">09 Composite</a>
+    <a href="../nivel-2/10-facade.html">10 Facade</a>
+    <a href="../nivel-2/11-bridge.html">11 Bridge</a>
+    <a href="../nivel-2/12-flyweight.html">12 Flyweight</a>
+    <a href="13-strategy.html">13 Strategy</a>
+    <a href="14-state.html">14 State</a>
+    <a href="15-command.html">15 Command</a>
+    <a href="16-template-method.html">16 Template Method</a>
+    <a href="17-chain-of-responsibility.html" aria-current="page">17 Chain of Responsibility</a>
+    <a href="18-memento.html">18 Memento</a>
+    <a href="../nivel-4/19-observer.html">19 Observer</a>
+    <a href="../nivel-4/20-mediator.html">20 Mediator</a>
+    <a href="../nivel-4/21-iterator.html">21 Iterator</a>
+    <a href="../nivel-4/22-visitor.html">22 Visitor</a>
+    <a href="../nivel-4/23-interpreter.html">23 Interpreter</a>
+    <a href="../nivel-5/24-mvvm.html">24 MVP e MVVM</a>
+    <a href="../nivel-5/25-store-reducer.html">25 Store e reducer (Flux e Redux)</a>
+  </nav>
+  <span class="eyebrow">17 · Nível 3 · Decidir</span>
+  <h1>Chain of Responsibility</h1>
+  <p class="lede">O pedido passa por uma fila de objetos, e cada um decide se é com ele ou repassa ao próximo. Quem envia não sabe quem vai
+    decidir. O exemplo é a aprovação de reembolsos: antifraude, aprovação automática, atendente, supervisor e financeiro, cada um com a sua
+    alçada, e uma corrente diferente no app e no balcão da loja.</p>
+</header>
+
+<section aria-labelledby="sim-h">
+  <span class="eyebrow">Simulador</span>
+  <h2 id="sim-h">Mande um pedido de reembolso pela corrente</h2>
+  <p class="hint">Escolha um cliente da demo ou monte o pedido. No modo "antes", carregue o Diego: VIP, com a conta marcada pelo antifraude.
+    No "depois", ligue o supervisor compartilhado e mande o Fábio pelo app.</p>
+  <div class="sim">
+    <div class="toolbar">
+      <div>
+        <span class="group-label">Implementação</span>
+        <div class="seg" role="group" aria-label="Implementação">
+          <button type="button" data-impl="before" aria-pressed="false">antes: cascata de ifs</button>
+          <button type="button" data-impl="after" aria-pressed="true">depois: corrente</button>
+        </div>
+      </div>
+      <div>
+        <span class="group-label">Canal</span>
+        <div class="seg" role="group" aria-label="Canal">
+          <button type="button" data-ch="app" aria-pressed="true">app</button>
+          <button type="button" data-ch="store" aria-pressed="false">balcão da loja</button>
+        </div>
+      </div>
+      <div>
+        <span class="group-label">Clientes da demo</span>
+        <div class="presets" id="presets"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="control">
+        <label for="amount">Valor pedido <output id="amountOut"></output></label>
+        <input type="range" id="amount" min="1000" max="600000" step="500">
+      </div>
+      <div class="control">
+        <label for="refunds">Reembolsos nos últimos 30 dias <output id="refundsOut"></output></label>
+        <input type="range" id="refunds" min="0" max="6" step="1">
+      </div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="vip"> cliente VIP</label>
+      <label><input type="checkbox" id="flagged"> conta marcada pelo antifraude</label>
+      <label><input type="checkbox" id="invoice"> anexou nota fiscal</label>
+      <label><input type="checkbox" id="shared"> mesmo objeto supervisor no app e no balcão</label>
+    </div>
+    <ol class="chain" id="chain" aria-label="Elos da corrente"></ol>
+    <div class="board">
+      <div class="card">
+        <h3>Decisão <span id="implname"></span></h3>
+        <div class="result" aria-live="polite">
+          <b id="decision"></b>
+          <span class="path" id="path"></span>
+          <span class="msg" id="msg"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>O que isto mostra</h3>
+        <div class="verdict" id="verdict"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="before-h">
+  <span class="eyebrow">O problema</span>
+  <h2 id="before-h">Antes: a ordem dos ifs é a regra mais importante, e a menos visível</h2>
+  <p>Todas as alçadas moram num método só. Funciona enquanto ninguém mexe. A regra VIP chegou por último e foi para o topo "para ter prioridade",
+    sem que ninguém percebesse que agora ela vem antes do antifraude.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">chainofresponsibility/before/RefundPolicy.java</span>
+<pre><span class="k">public</span> Decision decide(RefundRequest r) {
+<span class="bad">  <span class="c">// Regra nova (VIP), colocada no topo "para ter prioridade".</span></span>
+<span class="bad">  <span class="k">if</span> (r.tier() == VIP &amp;&amp; r.amountCents() &lt;= 100_000)</span>
+<span class="bad">    <span class="k">return new</span> Decision(<span class="k">true</span>, "VIP automático", ...);</span>
+  <span class="k">if</span> (r.flagged())
+    <span class="k">return new</span> Decision(<span class="k">false</span>, "antifraude", ...);
+  <span class="k">if</span> (r.refundsLast30d() &gt;= 3)
+    <span class="k">return new</span> Decision(<span class="k">false</span>, "antifraude", ...);
+  <span class="k">if</span> (r.amountCents() &lt;= 10_000)  <span class="k">return</span> ... "automático";
+  <span class="k">if</span> (r.amountCents() &lt;= 50_000)  <span class="k">return</span> ... "atendente";
+  <span class="k">if</span> (r.amountCents() &lt;= 200_000) <span class="k">return</span> ... "supervisor";
+  <span class="k">if</span> (!r.hasInvoice()) <span class="k">return</span> ... recusa "financeiro";
+  <span class="k">return new</span> Decision(<span class="k">true</span>, "financeiro", "com nota fiscal");
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">saída do cenário 1</span>
+<pre>✓ Carla  VIP     R$ 899,00           → VIP automático
+<span class="bad">✓ Diego  VIP     R$ 900,00  fraude   → VIP automático</span>
+✓ Elisa  REGULAR R$ 1.799,00         → supervisor
+✗ Hugo   REGULAR R$ 60,00    4×30d   → antifraude</pre>
+      <p class="hint">Hugo, que não é VIP, é barrado pelo antifraude por pedir R$ 60,00 pela quarta vez no mês. Diego, VIP com a conta marcada, recebe R$ 900,00 sem ninguém olhar.</p>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note bad"><h3>A ordem não está escrita em lugar nenhum</h3><p>"Antifraude antes de qualquer aprovação" é uma regra de negócio. No método, é só a posição de um <code>if</code>, que qualquer edição pode mudar.</p></div>
+    <div class="note bad"><h3>Um canal novo = uma cópia</h3><p>O balcão da loja tem outra alçada (gerente até R$ 300,00) e não devolve dinheiro acima do supervisor. A saída natural é copiar o método e trocar os limites.</p></div>
+    <div class="note bad"><h3>Nem teste isolado nem histórico</h3><p>Para testar a alçada do supervisor, o pedido passa por todos os <code>if</code>s de cima. E a decisão diz quem aprovou, mas não por quais regras o pedido passou antes.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="struct-h">
+  <span class="eyebrow">Estrutura</span>
+  <h2 id="struct-h">Um elo abstrato que aponta para o próximo</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 400" role="img" aria-labelledby="struct-t">
+        <title id="struct-t">Diagrama de classes: RefundChain guarda o primeiro elo; RefundHandler abstrata tem next, handle final e decide abstrato; cinco elos concretos estendem RefundHandler</title>
+        <defs>
+          <marker id="tri" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M1 1 L11 6 L1 11 Z" class="mk-hollow"/></marker>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker>
+        </defs>
+        <rect x="20" y="40" width="230" height="150" rx="8" class="box"/>
+        <text x="135" y="62" text-anchor="middle" class="t-stereo">porta de entrada</text>
+        <text x="135" y="80" text-anchor="middle" class="t-title">RefundChain</text>
+        <line x1="20" y1="90" x2="250" y2="90" class="divider"/>
+        <text x="32" y="110" class="t-mono">- head: RefundHandler</text>
+        <line x1="20" y1="120" x2="250" y2="120" class="divider"/>
+        <text x="32" y="140" class="t-mono">+ of(handlers...)</text>
+        <text x="32" y="158" class="t-mono">+ guarded(handlers...)</text>
+        <text x="32" y="176" class="t-mono">+ process(r): Result</text>
+        <path d="M250 110 H338" class="edge" marker-end="url(#arr)"/>
+        <text x="294" y="102" text-anchor="middle" class="t-small">head</text>
+
+        <rect x="340" y="20" width="340" height="180" rx="8" class="box-accent"/>
+        <text x="510" y="42" text-anchor="middle" class="t-stereo">«abstract»</text>
+        <text x="510" y="60" text-anchor="middle" class="t-title" font-style="italic">RefundHandler</text>
+        <line x1="340" y1="70" x2="680" y2="70" class="divider"/>
+        <text x="352" y="90" class="t-mono">- next: RefundHandler</text>
+        <line x1="340" y1="100" x2="680" y2="100" class="divider"/>
+        <text x="352" y="120" class="t-mono" font-weight="600">+ final handle(r, path): Decision</text>
+        <text x="352" y="140" class="t-mono">+ abstract name(): String</text>
+        <text x="352" y="160" class="t-mono" font-style="italic"># abstract decide(r): Optional&lt;Decision&gt;</text>
+        <text x="352" y="186" class="t-small">decide → devolve; senão next.handle(r)</text>
+        <path d="M680 80 H730 V40 H620 V18" class="edge" marker-end="url(#arr)"/>
+        <text x="738" y="64" class="t-mono">next</text><text x="738" y="80" class="t-small">0..1, aponta para</text><text x="738" y="94" class="t-small">outro elo</text>
+
+        <rect x="15" y="300" width="160" height="70" rx="8" class="box"/><text x="95" y="322" text-anchor="middle" class="t-title">FraudGuard</text><text x="95" y="340" text-anchor="middle" class="t-small">só recusa ou passa</text><text x="95" y="358" text-anchor="middle" class="t-mono">sempre o 1º</text>
+        <rect x="190" y="300" width="160" height="70" rx="8" class="box-ok"/><text x="270" y="322" text-anchor="middle" class="t-title">VipAutoApproval</text><text x="270" y="340" text-anchor="middle" class="t-ok">regra nova</text><text x="270" y="358" text-anchor="middle" class="t-mono">VIP ≤ R$ 1.000</text>
+        <rect x="365" y="300" width="160" height="70" rx="8" class="box"/><text x="445" y="322" text-anchor="middle" class="t-title">ApproveUpTo</text><text x="445" y="340" text-anchor="middle" class="t-small">nome + limite</text><text x="445" y="358" text-anchor="middle" class="t-mono">4 instâncias</text>
+        <rect x="540" y="300" width="160" height="70" rx="8" class="box"/><text x="620" y="322" text-anchor="middle" class="t-title">Finance</text><text x="620" y="340" text-anchor="middle" class="t-small">decide sempre</text><text x="620" y="358" text-anchor="middle" class="t-mono">último do app</text>
+        <rect x="715" y="300" width="170" height="70" rx="8" class="box"/><text x="800" y="322" text-anchor="middle" class="t-title">RegionalManager</text><text x="800" y="340" text-anchor="middle" class="t-small">decide sempre</text><text x="800" y="358" text-anchor="middle" class="t-mono">último do balcão</text>
+        <path d="M95 300 V260 H800 V300" class="edge"/>
+        <path d="M270 300 V260" class="edge"/><path d="M445 300 V260" class="edge"/><path d="M620 300 V260" class="edge"/>
+        <path d="M510 260 V202" class="edge" marker-end="url(#tri)"/>
+        <text x="450" y="394" text-anchor="middle" class="t-small">Automático (R$ 100), atendente (R$ 500), supervisor (R$ 2.000) e gerente da loja (R$ 300) são a mesma classe com limites diferentes.</text>
+      </svg>
+    </div>
+    <figcaption>As peças do pattern: o <b>handler</b> abstrato com a referência para o <b>próximo</b>, os <b>handlers concretos</b> que respondem só "é comigo ou não", e o <b>cliente</b>, que fala com o primeiro elo e não sabe quantos existem. O encadeamento em <code>handle</code> é <code>final</code>: é um <a href="16-template-method.html">Template Method</a>, e por isso nenhum elo esquece de chamar o próximo.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="flow-h">
+  <span class="eyebrow">Fluxo</span>
+  <h2 id="flow-h">O pedido da Elisa, e o mesmo supervisor em duas correntes</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 400" role="img" aria-labelledby="flow-t">
+        <title id="flow-t">Em cima, o pedido de R$ 1.799,00 passa por antifraude, VIP, automático e atendente e é aprovado pelo supervisor; financeiro não é chamado. Embaixo, um único objeto supervisor ligado ao app e ao balcão: o next aponta para o gerente regional e o app perde o financeiro</title>
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker>
+          <marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="var(--bad)"/></marker>
+        </defs>
+        <text x="20" y="22" class="t-accent">ELISA · R$ 1.799,00 · APP</text>
+        <rect x="20" y="40" width="96" height="44" rx="8" class="box-soft"/><text x="68" y="67" text-anchor="middle" class="t-title">app</text>
+        <rect x="140" y="40" width="110" height="44" rx="8" class="box"/><text x="195" y="67" text-anchor="middle" class="t-title">antifraude</text>
+        <rect x="270" y="40" width="110" height="44" rx="8" class="box"/><text x="325" y="67" text-anchor="middle" class="t-title">VIP</text>
+        <rect x="400" y="40" width="110" height="44" rx="8" class="box"/><text x="455" y="67" text-anchor="middle" class="t-title">automático</text>
+        <rect x="530" y="40" width="110" height="44" rx="8" class="box"/><text x="585" y="67" text-anchor="middle" class="t-title">atendente</text>
+        <rect x="660" y="40" width="110" height="44" rx="8" class="box-ok"/><text x="715" y="67" text-anchor="middle" class="t-title">supervisor</text>
+        <rect x="790" y="40" width="96" height="44" rx="8" class="box-soft" opacity="0.5"/><text x="838" y="67" text-anchor="middle" class="t-small">financeiro</text>
+        <path d="M116 62 H138" class="edge" marker-end="url(#a2)"/>
+        <path d="M250 62 H268" class="edge" marker-end="url(#a2)"/>
+        <path d="M380 62 H398" class="edge" marker-end="url(#a2)"/>
+        <path d="M510 62 H528" class="edge" marker-end="url(#a2)"/>
+        <path d="M640 62 H658" class="edge" marker-end="url(#a2)"/>
+        <path d="M770 62 H788" class="edge-faint"/>
+        <text x="195" y="104" text-anchor="middle" class="t-small">sem fraude</text>
+        <text x="325" y="104" text-anchor="middle" class="t-small">não é VIP</text>
+        <text x="455" y="104" text-anchor="middle" class="t-small">&gt; R$ 100</text>
+        <text x="585" y="104" text-anchor="middle" class="t-small">&gt; R$ 500</text>
+        <text x="715" y="104" text-anchor="middle" class="t-ok">≤ R$ 2.000: aprova</text>
+        <text x="838" y="104" text-anchor="middle" class="t-small">não é chamado</text>
+        <path d="M715 116 V140 H68 V86" class="edge-dash" marker-end="url(#a2)"/>
+        <text x="390" y="134" text-anchor="middle" class="t-mono">Decision(APROVADO, "supervisor") + caminho com 5 elos</text>
+
+        <line x1="20" y1="170" x2="880" y2="170" class="divider"/>
+        <text x="20" y="196" class="t-accent">UM OBJETO SUPERVISOR, DUAS CORRENTES</text>
+        <rect x="20" y="214" width="96" height="40" rx="8" class="box-soft"/><text x="68" y="239" text-anchor="middle" class="t-title">app</text>
+        <rect x="140" y="214" width="260" height="40" rx="8" class="box"/><text x="270" y="239" text-anchor="middle" class="t-small">antifraude → VIP → automático → atendente</text>
+        <rect x="20" y="330" width="96" height="40" rx="8" class="box-soft"/><text x="68" y="355" text-anchor="middle" class="t-title">balcão</text>
+        <rect x="140" y="330" width="260" height="40" rx="8" class="box"/><text x="270" y="355" text-anchor="middle" class="t-small">antifraude → gerente da loja</text>
+        <rect x="450" y="268" width="140" height="48" rx="8" class="box-accent"/><text x="520" y="290" text-anchor="middle" class="t-title">supervisor</text><text x="520" y="306" text-anchor="middle" class="t-mono">next = ?</text>
+        <rect x="660" y="214" width="120" height="40" rx="8" class="box" opacity="0.5"/><text x="720" y="239" text-anchor="middle" class="t-small">financeiro</text>
+        <rect x="660" y="330" width="150" height="40" rx="8" class="box-bad"/><text x="735" y="355" text-anchor="middle" class="t-title">gerente regional</text>
+        <path d="M116 234 H138" class="edge" marker-end="url(#a2)"/>
+        <path d="M116 350 H138" class="edge" marker-end="url(#a2)"/>
+        <path d="M400 234 H425 V280 H448" class="edge" marker-end="url(#a2)"/>
+        <path d="M400 350 H425 V304 H448" class="edge" marker-end="url(#a2)"/>
+        <path d="M590 280 H620 V234 H658" class="edge-faint"/>
+        <text x="604" y="226" class="t-small">1º: app ligou</text>
+        <path d="M590 304 H620 V350 H658" stroke="var(--bad)" stroke-width="2" fill="none" marker-end="url(#a2b)"/>
+        <text x="630" y="386" class="t-bad">2º: balcão sobrescreveu o next</text>
+        <text x="820" y="290" text-anchor="end" class="t-small">Fábio pede R$ 4.500 no app</text>
+        <text x="820" y="306" text-anchor="end" class="t-bad">e recebe vale-troca</text>
+      </svg>
+    </div>
+    <figcaption>Em cima, o caso normal: cada elo responde "não é comigo" e repassa, o supervisor decide, e o financeiro nem fica sabendo. Embaixo, a armadilha do cenário 3: <code>next</code> é um campo do objeto, então um elo pertence a uma corrente só. Quem monta a segunda corrente com a mesma instância reescreve o caminho da primeira.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="after-h">
+  <span class="eyebrow">Depois</span>
+  <h2 id="after-h">Um elo por regra, e a posição do antifraude garantida</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">chainofresponsibility/after/RefundHandler.java</span>
+<pre><span class="k">public abstract class</span> RefundHandler {
+  <span class="k">private</span> RefundHandler next;
+
+<span class="hl">  <span class="k">public final</span> Decision handle(RefundRequest r, List&lt;String&gt; path) {</span>
+    path.add(name());
+    Optional&lt;Decision&gt; d = decide(r);
+    <span class="k">if</span> (d.isPresent()) <span class="k">return</span> d.get();
+    <span class="k">if</span> (next == <span class="k">null</span>)
+      <span class="k">return new</span> Decision(SEM_DECISAO, "fim da corrente", ...);
+    <span class="k">return</span> next.handle(r, path);
+  }
+
+  <span class="k">protected abstract</span> Optional&lt;Decision&gt; decide(RefundRequest r);
+}</pre>
+      <span class="file-tag">chainofresponsibility/after/ApproveUpTo.java</span>
+<pre><span class="k">protected</span> Optional&lt;Decision&gt; decide(RefundRequest r) {
+  <span class="k">return</span> r.amountCents() &lt;= limitCents
+      ? Optional.of(Decision.approve(name, "até " + brl(limitCents)))
+      : Optional.empty();   <span class="c">// não é comigo: o próximo decide</span>
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">chainofresponsibility/after/RefundChain.java</span>
+<pre><span class="hl"><span class="k">public static</span> RefundChain guarded(RefundHandler... handlers) {</span>
+  RefundHandler[] all = <span class="k">new</span> RefundHandler[handlers.length + 1];
+  all[0] = <span class="k">new</span> FraudGuard();     <span class="c">// sempre primeiro, sempre novo</span>
+  System.arraycopy(handlers, 0, all, 1, handlers.length);
+  <span class="k">return</span> of(all);
+}</pre>
+      <span class="file-tag">a corrente do app e a do balcão</span>
+<pre>RefundChain app = RefundChain.guarded(
+    <span class="k">new</span> VipAutoApproval(),
+    <span class="k">new</span> ApproveUpTo("automático", 10_000),
+    <span class="k">new</span> ApproveUpTo("atendente", 50_000),
+    <span class="k">new</span> ApproveUpTo("supervisor", 200_000),
+    <span class="k">new</span> Finance());
+
+RefundChain store = RefundChain.guarded(
+    <span class="k">new</span> ApproveUpTo("gerente da loja", 30_000),
+    <span class="k">new</span> ApproveUpTo("supervisor", 200_000),
+    <span class="k">new</span> RegionalManager());</pre>
+      <p class="hint">Saída do cenário 2: <code>✗ Diego … antifraude</code>, recusado no primeiro elo. A regra VIP foi um arquivo novo, e a ordem que não pode mudar não depende de quem monta a corrente.</p>
+    </div>
+  </div>
+  <p>Cada regra agora é testável sozinha (<code>new ApproveUpTo("supervisor", 200_000).decide(pedido)</code>), o balcão é outra montagem das mesmas classes,
+    e o <code>Result</code> traz o caminho: <code>antifraude → VIP automático → automático → atendente → supervisor</code>.
+    Repare na separação: a ordem que <b>pode</b> variar (quais alçadas, com que limites) está em quem monta a corrente; a que <b>não pode</b> (antifraude primeiro) está em <code>guarded</code>.</p>
+</section>
+
+<section aria-labelledby="modern-h">
+  <span class="eyebrow">Java moderno</span>
+  <h2 id="modern-h">A corrente como lista imutável, a decisão como tipo selado</h2>
+  <p>O <code>next</code> é o que causa a armadilha do cenário 3. Sem ele, cada elo é só uma função <code>pedido → Optional&lt;decisão&gt;</code>, e a corrente é uma lista:
+    o mesmo elo pode estar em várias correntes, e mudar a corrente é uma operação de lista que devolve uma corrente nova.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">chainofresponsibility/modern/Refunds.java</span>
+<pre><span class="k">public sealed interface</span> Decision {
+  <span class="k">record</span> Approved(String by, String note) <span class="k">implements</span> Decision { }
+  <span class="k">record</span> Rejected(String by, String reason) <span class="k">implements</span> Decision { }
+  <span class="k">record</span> Unhandled() <span class="k">implements</span> Decision { }
+}
+
+<span class="k">public record</span> Rule(String name,
+    Function&lt;RefundRequest, Optional&lt;Decision&gt;&gt; decide) { }
+
+<span class="k">public record</span> Chain(Rule guard, List&lt;Rule&gt; rules) {
+  <span class="k">public</span> Result process(RefundRequest r) {
+    <span class="k">for</span> (Rule rule : guardThenRules) {
+      path.add(rule.name());
+<span class="hl">      Optional&lt;Decision&gt; d = rule.decide().apply(r);</span>
+      <span class="k">if</span> (d.isPresent()) <span class="k">return new</span> Result(d.get(), path);
+    }
+    <span class="k">return new</span> Result(<span class="k">new</span> Decision.Unhandled(), path);
+  }
+  <span class="k">public</span> Chain insertBefore(String before, Rule rule) { ... }
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">o mesmo elo em duas correntes, sem risco</span>
+<pre>Rule supervisor = Refunds.approveUpTo("supervisor", 200_000);
+Chain app = Chain.guarded(approveUpTo("automático", 10_000),
+    approveUpTo("atendente", 50_000), supervisor, FINANCE);
+<span class="hl">Chain withVip = app.insertBefore("automático", VIP);</span>
+Chain store = Chain.guarded(approveUpTo("gerente da loja", 30_000),
+    supervisor, regional);</pre>
+      <span class="file-tag">a mensagem ao cliente: switch exaustivo</span>
+<pre><span class="k">return switch</span> (d) {
+  <span class="k">case</span> Approved(String by, String note) -> "Reembolso aprovado (" + by + ")...";
+  <span class="k">case</span> Rejected(String by, String reason) -> "Não foi possível aprovar: " + reason;
+  <span class="k">case</span> Unhandled u -> "Seu pedido está em análise manual.";
+};</pre>
+      <p class="hint">Na demo, Fábio continua no financeiro pelo app mesmo com o supervisor no balcão, e <code>app</code> continua sem a regra VIP depois do <code>insertBefore</code>.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Desenho</th><th>Quem passa adiante</th><th>Bom quando</th><th>Custo</th></tr></thead>
+      <tbody>
+        <tr class="us"><td>Elos com <code>next</code> (after)</td><td>O próprio elo, via <code>next.handle</code>.</td><td>O elo precisa decidir se e como continua (alterar o pedido, chamar o próximo duas vezes, embrulhar a chamada).</td><td>Um elo pertence a uma corrente só; a montagem muta objetos.</td></tr>
+        <tr><td>Lista de regras (modern)</td><td>O laço da corrente.</td><td>Regras independentes que só dizem "decido ou não"; correntes por canal e por configuração.</td><td>O elo não controla a continuação: não dá para "fazer algo depois do próximo".</td></tr>
+        <tr><td>Pipeline de filtros/middleware</td><td>Todo elo roda; cada um chama <code>chain.doFilter</code>.</td><td>Todo mundo precisa agir (log, autenticação, compressão), não só um.</td><td>É outra intenção: não há "o primeiro que decide".</td></tr>
+        <tr><td>Cascata de ifs (before)</td><td>Ninguém: é um método só.</td><td>Três regras estáveis, um canal só.</td><td>A ordem é implícita, e cada canal novo é uma cópia.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="when-h">
+  <span class="eyebrow">Trade-offs</span>
+  <h2 id="when-h">Quando não usar, e o que o pattern não resolve</h2>
+  <div class="notes">
+    <div class="note warn"><h3>Ninguém garante que alguém decide</h3><p>O pedido pode cair do fim da corrente. Termine sempre com um elo que decide tudo (financeiro, gerente regional) e trate "sem decisão" como resultado explícito, nunca como <code>null</code>.</p></div>
+    <div class="note warn"><h3>A corrente não garante a ordem</h3><p>Trocar <code>if</code>s por elos não impede pôr o VIP antes do antifraude. Garanta as posições que importam no código (<code>guarded</code>) ou num teste sobre a corrente montada.</p></div>
+    <div class="note warn"><h3>Depurar fica mais difícil</h3><p>"Quem decidiu?" vira uma pergunta. Por isso o <code>Result</code> carrega o caminho; em produção, logue o elo que decidiu e os que passaram.</p></div>
+    <div class="note warn"><h3>Correntes longas custam</h3><p>Com 40 regras de antifraude, cada pedido passa por todas até uma decidir. Se as regras são independentes e baratas, tudo bem; se cada uma chama uma API, ordene pela mais seletiva e pela mais barata.</p></div>
+    <div class="note ok"><h3>Sinal de que vale a pena</h3><p>Uma sequência de "se for comigo, eu resolvo; senão, o próximo", que muda por canal, por cliente ou por configuração, e regras que precisam ser testadas sozinhas.</p></div>
+    <div class="note ok"><h3>Sinal de que não vale</h3><p>Três regras fixas num canal só. Um método com <code>if</code>s em ordem, bem nomeado e com teste da ordem, é mais direto.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="near-h">
+  <span class="eyebrow">Vizinhos</span>
+  <h2 id="near-h">Chain of Responsibility e os patterns que se parecem com ele</h2>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Pattern</th><th>Relação com Chain of Responsibility</th></tr></thead>
+      <tbody>
+        <tr><td><a href="../nivel-2/07-decorator.html">Decorator</a></td><td>Mesma forma (cada objeto embrulha o próximo), intenção diferente: no Decorator <b>todas</b> as camadas agem e repassam; na corrente clássica, <b>uma</b> decide e as seguintes nem são chamadas. Middleware HTTP fica entre os dois.</td></tr>
+        <tr><td><a href="16-template-method.html">Template Method</a></td><td><code>handle</code> é um método-template: o encadeamento é fixo e <code>final</code>, e o elo concreto preenche só <code>decide</code>.</td></tr>
+        <tr><td><a href="15-command.html">Command</a></td><td>O pedido que viaja pela corrente costuma ser um comando como dado: um record que cada elo inspeciona.</td></tr>
+        <tr><td><a href="../nivel-2/09-composite.html">Composite</a></td><td>Em interfaces gráficas, a corrente é a árvore de componentes: um clique sobe do botão para o painel e para a janela até alguém tratar (event bubbling).</td></tr>
+        <tr><td><a href="13-strategy.html">Strategy</a></td><td>Strategy escolhe <b>uma</b> implementação antes de chamar. A corrente descobre quem trata <b>durante</b> a chamada, perguntando um por um.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="mkt-h">
+  <span class="eyebrow">Mercado</span>
+  <h2 id="mkt-h">Como o mercado usa</h2>
+  <p>A corrente aparece em todo pipeline de requisição (filtros, interceptors, middlewares) e em regras de negócio que mudam por canal (alçadas, antifraude, triagem). Em produção, os defeitos são quase sempre de <em>ordem</em> (quem vem primeiro) e de <em>continuidade</em> (um elo que esquece de chamar o próximo, ou chama duas vezes).</p>
+    <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Onde</th><th>Exemplo</th><th>Observação</th></tr></thead>
+      <tbody>
+        <tr><td>JDK</td><td><code>ClassLoader</code></td><td>Delegação para o pai: o loader pergunta ao pai antes de carregar a classe ele mesmo. Uma corrente que sobe em vez de seguir em frente.</td></tr>
+        <tr><td>JDK</td><td><code>java.util.logging.Logger</code></td><td>O registro sobe pelos loggers pais (<code>useParentHandlers</code>) até a raiz.</td></tr>
+        <tr><td>Jakarta EE</td><td><code>Filter</code> e <code>FilterChain</code></td><td>Cada filtro chama <code>chain.doFilter</code> para continuar, ou responde e para (um filtro de autenticação devolve 401).</td></tr>
+        <tr><td>Spring</td><td>Spring Security, <code>HandlerInterceptor</code></td><td>Uma corrente de filtros de segurança; <code>preHandle</code> devolvendo <code>false</code> interrompe a requisição.</td></tr>
+        <tr><td>Spring</td><td><code>@ExceptionHandler</code> e <code>HandlerExceptionResolver</code></td><td>Os resolvers são tentados em ordem até um tratar a exceção.</td></tr>
+        <tr><td>Front-end</td><td>Propagação de eventos no DOM</td><td>O evento sobe pela árvore; <code>stopPropagation()</code> é o "é comigo".</td></tr>
+        <tr><td>Negócio</td><td>Alçadas de aprovação, antifraude, triagem de suporte</td><td>Bot → N1 → N2 → especialista; regras de fraude em ordem de custo.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="cases">
+    <div class="case"><span class="who">Spring Security · SecurityFilterChain</span><h3>Duas correntes, a primeira que casa vence</h3>
+      <p><b>Problema:</b> a API usa token, o painel administrativo usa sessão e formulário, e os endpoints públicos não exigem nada.</p>
+      <p><b>Escolha:</b> várias <code>SecurityFilterChain</code>, cada uma com um <code>securityMatcher</code> e uma ordem; dentro de cada uma, uma corrente de filtros (autenticação, CSRF, autorização).</p>
+      <p><b>Por quê:</b> é a corrente do app e a do balcão do exemplo, cada canal com os seus elos.</p>
+      <p><b>Trade-off:</b> uma corrente genérica com ordem baixa casa antes das específicas e aplica a regra errada a todo o tráfego.</p></div>
+    <div class="case"><span class="who">Servlet · Filter e FilterChain</span><h3>O elo decide se continua</h3>
+      <p><b>Problema:</b> log, autenticação, compressão e limite de taxa antes de qualquer controller.</p>
+      <p><b>Escolha:</b> cada filtro recebe a corrente e chama <code>chain.doFilter</code> para seguir, ou escreve a resposta e para (401, 429).</p>
+      <p><b>Por quê:</b> interromper no meio é normal, como o antifraude que decide sozinho.</p>
+      <p><b>Trade-off:</b> um filtro que esquece de chamar <code>doFilter</code> devolve resposta vazia com 200, sem erro nenhum no log.</p></div>
+    <div class="case"><span class="who">Netty · ChannelPipeline</span><h3>A corrente no caminho de cada byte</h3>
+      <p><b>Problema:</b> decodificar, autenticar, comprimir e tratar mensagens de rede em alto volume.</p>
+      <p><b>Escolha:</b> handlers em sequência; cada um trata e chama <code>ctx.fireChannelRead</code> para passar adiante.</p>
+      <p><b>Por quê:</b> cada protocolo é um conjunto de elos montado por canal.</p>
+      <p><b>Trade-off:</b> um handler que consome a mensagem e não a repassa nem libera o buffer vaza memória fora do heap.</p></div>
+    <div class="case"><span class="who">Aprovação e antifraude</span><h3>Regras de negócio como elos</h3>
+      <p><b>Problema:</b> reembolsos, crédito e descontos com alçadas que mudam por canal, por valor e por cliente.</p>
+      <p><b>Escolha:</b> uma lista de regras avaliadas em ordem, a mais barata e mais seletiva primeiro, com o caminho percorrido registrado em cada decisão.</p>
+      <p><b>Por quê:</b> o negócio muda as alçadas sem mudar o código das regras, e cada regra é testada sozinha.</p>
+      <p><b>Trade-off:</b> com regras configuráveis por quem não programa, a ordem vira dado, e precisa de validação ("antifraude sempre primeiro") antes de entrar em produção.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="cfg-h">
+  <span class="eyebrow">Ferramentas</span>
+  <h2 id="cfg-h">Tecnologias e configurações que importam</h2>
+  <p>Quase todas as configurações abaixo são a ordem dos elos ou a regra de continuar. Os valores padrão estão indicados só onde são estáveis e bem documentados; versões mudam, então confira a documentação da versão que você usa.</p>
+  <p class="hint">No celular, a tabela rola para o lado dentro do quadro.</p>
+  <div class="table-wrap"><table class="t cfg">
+    <thead><tr><th>ferramenta</th><th>parâmetro</th><th>efeito</th><th>padrão</th><th>armadilha comum</th></tr></thead>
+    <tbody>
+      <tr><td>Spring Security</td><td class="param"><code>@Order</code> em cada <code>SecurityFilterChain</code> · <code>securityMatcher</code></td><td>qual corrente atende cada requisição: a primeira que casa</td><td>sem matcher: casa tudo</td><td>a corrente sem matcher com ordem menor intercepta as outras</td></tr>
+      <tr><td>Spring Security</td><td class="param"><code>addFilterBefore(f, UsernamePasswordAuthenticationFilter.class)</code></td><td>posição de um filtro próprio na corrente</td><td>—</td><td>colocar o filtro de token depois da autorização: a requisição é negada antes de ser autenticada</td></tr>
+      <tr><td>Spring Boot</td><td class="param"><code>spring.security.filter.order</code></td><td>posição da corrente de segurança entre os filtros do servlet</td><td>-100</td><td>um filtro de log com ordem maior não vê as requisições que a segurança rejeitou</td></tr>
+      <tr><td>Spring Boot</td><td class="param"><code>FilterRegistrationBean.setOrder</code> · <code>setUrlPatterns</code></td><td>ordem e alcance de um filtro do servlet</td><td>menor precedência</td><td>registrar o filtro como <code>@Component</code> e com <code>FilterRegistrationBean</code>: ele roda duas vezes</td></tr>
+      <tr><td>Spring MVC</td><td class="param"><code>HandlerInterceptor.preHandle</code> devolvendo <code>false</code></td><td>interrompe antes do controller</td><td>—</td><td>devolver <code>false</code> sem escrever a resposta: o cliente recebe 200 vazio</td></tr>
+      <tr><td>Servlet</td><td class="param"><code>chain.doFilter(req, res)</code></td><td>passa ao próximo elo</td><td>—</td><td>chamar dentro de um <code>if</code> esquecido, ou duas vezes, e processar a requisição em dobro</td></tr>
+      <tr><td>OkHttp</td><td class="param"><code>chain.proceed(request)</code> em interceptors</td><td>continua a corrente do cliente HTTP</td><td>—</td><td>um application interceptor que chama <code>proceed</code> duas vezes faz duas chamadas de rede</td></tr>
+      <tr><td>Netty</td><td class="param"><code>ctx.fireChannelRead(msg)</code> · <code>ReferenceCountUtil.release(msg)</code></td><td>passa a mensagem adiante ou libera o buffer</td><td>—</td><td>nem repassar nem liberar: vazamento de memória direta, detectado pelo <code>ResourceLeakDetector</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="sec-h">
+  <span class="eyebrow">Onde aparece</span>
+  <h2 id="sec-h">Uma corrente por canal no Spring Security, na prática</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">SecurityConfig.java · a mais específica primeiro</span>
+<pre><span class="k">@Bean</span> <span class="hl"><span class="k">@Order</span>(1)</span>
+SecurityFilterChain api(HttpSecurity http) <span class="k">throws</span> Exception {
+  <span class="k">return</span> http
+<span class="hl">      .securityMatcher(<span class="c">"/api/**"</span>)</span>
+      .oauth2ResourceServer(o -&gt; o.jwt(Customizer.withDefaults()))
+      .authorizeHttpRequests(a -&gt; a.anyRequest().authenticated())
+      .build();
+}
+
+<span class="k">@Bean</span> <span class="hl"><span class="k">@Order</span>(2)</span>
+SecurityFilterChain web(HttpSecurity http) <span class="k">throws</span> Exception {
+  <span class="k">return</span> http                      <span class="c">// sem matcher: pega o resto</span>
+      .formLogin(Customizer.withDefaults())
+      .authorizeHttpRequests(a -&gt; a
+          .requestMatchers(<span class="c">"/admin/**"</span>).hasRole(<span class="c">"ADMIN"</span>)
+          .anyRequest().permitAll())
+      .build();
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">RefundChainTest.java · a ordem que importa, testada</span>
+<pre><span class="k">@Test</span>
+<span class="k">void</span> antifraudeVemAntesDeQualquerAprovacao() {
+  <span class="k">var</span> names = RefundChain.forChannel(APP).names();
+<span class="hl">  assertThat(names.get(0)).isEqualTo(<span class="c">"FraudGuard"</span>);</span>
+  assertThat(names.get(names.size() - 1)).isEqualTo(<span class="c">"Finance"</span>);  <span class="c">// sempre decide</span>
+}</pre>
+      <p class="hint">Inverter as ordens das correntes faz a <code>web</code>, sem matcher, atender também <code>/api/**</code> com login por formulário. O teste da corrente de reembolso é a garantia equivalente do lado do negócio.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="prod-h">
+  <span class="eyebrow">Operação</span>
+  <h2 id="prod-h">Em produção</h2>
+  <div class="notes">
+    <div class="note"><h3>Registre quem decidiu</h3><p>Logue o elo que decidiu e os que passaram, junto do id do pedido. "Por que este reembolso foi aprovado?" precisa ter resposta sem reproduzir a corrente.</p></div>
+    <div class="note"><h3>Imprima a corrente na subida</h3><p>O Spring Security lista os filtros de cada corrente no log de debug. Guarde essa lista por ambiente: uma dependência nova pode acrescentar um elo sem ninguém pedir.</p></div>
+    <div class="note"><h3>Elo final que sempre decide</h3><p>Uma corrente sem fim garantido deixa pedidos sem resposta. O último elo decide tudo, e "nenhum elo tratou" vira alerta, não <code>null</code>.</p></div>
+    <div class="note"><h3>Ordene por custo</h3><p>Regras que chamam APIs externas vão depois das regras baratas que já decidem a maioria dos casos. Meça a latência por elo e a fração de pedidos que cada um decide.</p></div>
+    <div class="note"><h3>Mudança de ordem é mudança de regra</h3><p>Trocar a posição de dois elos muda decisões de negócio. Revise como mudança de política, com teste da corrente montada, e não como refatoração.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="iv-h">
+  <span class="eyebrow">Entrevista</span>
+  <h2 id="iv-h">Perguntas que aparecem em entrevista</h2>
+  <div>
+    <h3 class="iv-group">Básicas</h3>
+    <details><summary>Qual a diferença entre Chain of Responsibility e Decorator?</summary><p>A estrutura é parecida: cada objeto guarda o próximo. No Decorator, todas as camadas agem e sempre repassam, e o resultado é a soma delas. Na corrente clássica, cada elo decide se trata; quando um trata, os seguintes nem são chamados. Filtros de servlet ficam no meio: todos podem agir, mas qualquer um pode interromper.</p></details>
+    <details><summary>E se nenhum elo tratar o pedido?</summary><p>É o risco número um do pattern. Termine a corrente com um elo que sempre decide, e represente "sem decisão" como resultado explícito (um tipo, não <code>null</code>), para que quem chama seja obrigado a tratar.</p></details>
+    <details><summary>Corrente com <code>next</code> ou lista de regras?</summary><p>Lista, quando cada regra só responde "decido ou não": é imutável, componível e não tem a armadilha do <code>next</code>. <code>next</code>, quando o elo precisa controlar a continuação: alterar o pedido antes de repassar, medir o tempo do resto da corrente, ou tentar o próximo de novo.</p></details>
+
+    <h3 class="iv-group">Aprofundamento</h3>
+    <details><summary>Como garantir que o antifraude venha primeiro?</summary><p>Não confie na montagem. Coloque a posição no código (uma fábrica como <code>guarded</code>, que sempre põe o guarda na frente) ou escreva um teste sobre a corrente real: "o primeiro elo do app é o antifraude".</p></details>
+    <details><summary>Por que não compartilhar um elo entre duas correntes?</summary><p>Porque o <code>next</code> é estado do objeto. A segunda corrente sobrescreve o próximo da primeira, e o app passa a mandar pedidos para o gerente regional do balcão. A saída é instanciar elos por corrente, ou tirar o <code>next</code> do elo e deixar a corrente ser uma lista.</p></details>
+    <details><summary>Como você testaria isso?</summary><p>Cada elo isolado, chamando <code>decide</code> com pedidos nos limites (R$ 500,00 e R$ 500,01). A corrente montada com uma tabela de casos: pedido → quem decidiu e o caminho. E um teste para a ordem que importa.</p></details>
+
+    <h3 class="iv-group">Follow-ups do entrevistador</h3>
+    <details><summary>Depois de adicionar um filtro de autenticação por token, todas as chamadas da API passaram a redirecionar para a tela de login. Por quê?</summary>
+      <p>A requisição caiu na corrente errada ou o filtro ficou na posição errada. Típico: a corrente da API não tem <code>securityMatcher</code>, ou tem ordem maior que a corrente web, e a web (com formulário) atende primeiro.</p>
+      <p class="fu"><b>Follow-up:</b> "Como diagnosticar rápido?" Log de debug do Spring Security mostra qual corrente casou e a lista de filtros executados.</p>
+      <p class="pit"><b>Erro comum:</b> desligar o <code>formLogin</code> globalmente e quebrar o painel administrativo.</p></details>
+    <details><summary>Um reembolso de R$ 9.000 foi aprovado automaticamente para um cliente VIP que era fraudador. A regra de antifraude existia. O que falhou?</summary>
+      <p>A ordem: a aprovação automática de VIP ficou antes do antifraude e decidiu primeiro; o antifraude nem foi chamado. É exatamente o risco da nota "a corrente não garante a ordem".</p>
+      <p class="fu"><b>Follow-up:</b> "Como garantir sem depender de quem monta a corrente?" Um elo marcado como guarda obrigatória que a montagem sempre põe no início, e um teste sobre cada corrente montada.</p>
+      <p class="pit"><b>Erro comum:</b> mover o elo para o lugar certo sem acrescentar o teste que impede a regressão.</p></details>
+    <details><summary>O serviço passou a responder 200 com corpo vazio para algumas rotas, sem nenhum erro no log. Onde olhar?</summary>
+      <p>Num elo que interrompe sem responder: um filtro que não chamou <code>chain.doFilter</code> num caminho do código, ou um interceptor que devolveu <code>false</code> sem escrever status e corpo.</p>
+      <p class="fu"><b>Follow-up:</b> "Como achar qual?" Um log de entrada e saída em cada elo (ou um filtro de diagnóstico no início e outro no fim) mostra onde a requisição parou.</p>
+      <p class="pit"><b>Erro comum:</b> procurar o problema no controller, que nunca foi chamado.</p></details>
+  </div>
+</section>
+
+<section aria-labelledby="run-h">
+  <span class="eyebrow">Rodando o exemplo</span>
+  <h2 id="run-h">Demo em 4 cenários</h2>
+<pre>./mvnw -q compile exec:java -Dexec.args=chain-of-responsibility</pre>
+  <ul class="plain">
+    <li><b>Cenário 1</b>: a cascata de <code>if</code>s com a regra VIP no topo; Diego, com a conta marcada pelo antifraude, recebe R$ 900,00 automaticamente.</li>
+    <li><b>Cenário 2</b>: um elo por regra, montados com <code>guarded</code>; Diego é recusado no primeiro elo e cada decisão vem com o caminho percorrido.</li>
+    <li><b>Cenário 3</b>: a corrente do balcão com as mesmas classes, o supervisor compartilhado que manda o Fábio do app para o gerente regional, e o pedido que cai do fim da corrente.</li>
+    <li><b>Cenário 4</b>: a corrente como lista imutável, <code>insertBefore</code> que devolve uma corrente nova, o mesmo elo no app e no balcão sem risco, e a decisão selada.</li>
+  </ul>
+  <p class="hint">Código em <code>src/main/java/gof/chainofresponsibility</code>, com os subpacotes <code>before</code>, <code>after</code> e <code>modern</code>.</p>
+  <p class="hint">Para rodar: no IntelliJ, abra <code>src/main/java/gof/chainofresponsibility/ChainOfResponsibilityDemo.java</code> e clique em Run. No terminal: <code>./mvnw -q compile exec:java -Dexec.args=17</code>.</p>
+</section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const brl = c => "R$ " + (c / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Os mesmos pedidos de Requests.java.
+  const PEOPLE = [
+    { n: "Ana", vip: false, amount: 7990, invoice: true, refunds: 0, flagged: false },
+    { n: "Bruno", vip: false, amount: 34900, invoice: true, refunds: 1, flagged: false },
+    { n: "Carla", vip: true, amount: 89900, invoice: true, refunds: 0, flagged: false },
+    { n: "Diego", vip: true, amount: 90000, invoice: true, refunds: 0, flagged: true },
+    { n: "Elisa", vip: false, amount: 179900, invoice: true, refunds: 0, flagged: false },
+    { n: "Fábio", vip: false, amount: 450000, invoice: true, refunds: 0, flagged: false },
+    { n: "Gabi", vip: false, amount: 320000, invoice: false, refunds: 0, flagged: false },
+    { n: "Hugo", vip: false, amount: 6000, invoice: true, refunds: 4, flagged: false },
+  ];
+  const ok = (by, note) => ({ ok: true, by, note });
+  const no = (by, note) => ({ ok: false, by, note });
+  const upTo = (name, lim) => ({ name, rule: "≤ " + brl(lim), decide: r => r.amount <= lim ? ok(name, "até " + brl(lim)) : null });
+  // Elos de after/*.java.
+  const FRAUD = { name: "antifraude", rule: "fraude ou 3+ em 30 dias", guard: true,
+    decide: r => r.flagged ? no("antifraude", "conta marcada pelo antifraude") : r.refunds >= 3 ? no("antifraude", r.refunds + " reembolsos em 30 dias") : null };
+  const VIP = { name: "VIP automático", rule: "VIP ≤ R$ 1.000,00", decide: r => r.vip && r.amount <= 100000 ? ok("VIP automático", "cliente VIP até R$ 1.000,00") : null };
+  const FIN = { name: "financeiro", rule: "decide sempre", decide: r => r.invoice ? ok("financeiro", "com nota fiscal") : no("financeiro", "acima de R$ 2.000,00 sem nota fiscal") };
+  const REG = { name: "gerente regional", rule: "decide sempre", decide: () => ok("gerente regional", "como vale-troca na loja, não em dinheiro") };
+  const APP = [FRAUD, VIP, upTo("automático", 10000), upTo("atendente", 50000), upTo("supervisor", 200000), FIN];
+  const STORE = [FRAUD, upTo("gerente da loja", 30000), upTo("supervisor", 200000), REG];
+  // A cascata de before/RefundPolicy.java, na ordem do arquivo.
+  const IFS = [
+    { code: "tier == VIP && valor ≤ 1.000", decide: VIP.decide, bug: true },
+    { code: "flagged()", decide: r => r.flagged ? no("antifraude", "conta marcada pelo antifraude") : null },
+    { code: "refundsLast30d ≥ 3", decide: r => r.refunds >= 3 ? no("antifraude", r.refunds + " reembolsos em 30 dias") : null },
+    { code: "valor ≤ 100", decide: r => r.amount <= 10000 ? ok("automático", "até R$ 100,00") : null },
+    { code: "valor ≤ 500", decide: r => r.amount <= 50000 ? ok("atendente", "até R$ 500,00") : null },
+    { code: "valor ≤ 2.000", decide: r => r.amount <= 200000 ? ok("supervisor", "até R$ 2.000,00") : null },
+    { code: "!hasInvoice()", decide: r => !r.invoice ? no("financeiro", "acima de R$ 2.000,00 sem nota fiscal") : null },
+    { code: "senão", decide: () => ok("financeiro", "com nota fiscal") },
+  ];
+
+  let impl = "after", ch = "app";
+  const req = () => ({ amount: +$("amount").value, refunds: +$("refunds").value, vip: $("vip").checked, flagged: $("flagged").checked, invoice: $("invoice").checked });
+
+  function chainFor() {
+    if (impl === "before") return IFS.map(i => ({ name: i.code === "senão" ? "senão: financeiro aprova" : "if (" + i.code + ")", rule: i.bug ? "regra nova, no topo" : "", decide: i.decide, bug: i.bug }));
+    if (ch === "store") return STORE;
+    // Supervisor compartilhado: o next dele foi sobrescrito ao montar o balcão (cenário 3).
+    if ($("shared").checked) return [...APP.slice(0, 5), Object.assign({ cutAfter: true }, REG)];
+    return APP;
+  }
+
+  function render() {
+    const r = req();
+    $("amountOut").textContent = brl(r.amount);
+    $("refundsOut").textContent = r.refunds;
+    $("shared").disabled = impl === "before";
+    document.querySelectorAll("[data-ch]").forEach(b => b.disabled = impl === "before");
+    const links = chainFor();
+    const ol = $("chain");
+    ol.className = impl === "before" ? "chain ifs" : "chain";
+    ol.replaceChildren();
+    let decided = null, path = [];
+    const lis = links.map(l => {
+      const li = document.createElement("li");
+      if (l.guard) li.classList.add("guard");
+      const b = document.createElement(impl === "before" ? "code" : "b"); b.textContent = l.name;
+      const c = document.createElement("code"); c.textContent = l.rule || "";
+      const st = document.createElement("span"); st.className = "st";
+      li.append(b, c, st);
+      ol.append(li);
+      return { li, st, l };
+    });
+    // O financeiro desligado, para mostrar o que o app perdeu.
+    if (impl === "after" && ch === "app" && $("shared").checked) {
+      const li = document.createElement("li"); li.className = "cut";
+      const b = document.createElement("b"); b.textContent = "financeiro";
+      const c = document.createElement("code"); c.textContent = "desligado: o next do supervisor agora aponta para o balcão";
+      li.append(b, c); ol.append(li);
+    }
+    for (const x of lis) {
+      if (decided) { x.li.classList.add("idle"); x.st.textContent = "não chamado"; continue; }
+      path.push(impl === "before" ? x.l.name.replace(/^if \(|\)$/g, "") : x.l.name);
+      const d = x.l.decide(r);
+      if (d) { decided = d; x.li.classList.add(d.ok ? "ok" : "no"); x.st.textContent = d.ok ? "aprova" : "recusa"; }
+      else { x.li.classList.add("pass"); x.st.textContent = impl === "before" ? "falso" : "não é comigo"; }
+    }
+    $("implname").textContent = impl === "before" ? "RefundPolicy.decide" : (ch === "app" ? "corrente do app" : "corrente do balcão");
+    $("decision").textContent = (decided.ok ? "✓ aprovado por " : "✗ recusado por ") + decided.by + ": " + decided.note;
+    $("decision").style.color = decided.ok ? "var(--ok)" : "var(--bad)";
+    $("path").textContent = impl === "before" ? "o método não registra o caminho; o pedido testou " + path.length + " if(s)" : "caminho: " + path.join(" → ");
+    $("msg").textContent = "Cliente lê: " + (decided.ok ? "Reembolso aprovado (" + decided.by + ")." : "Não foi possível aprovar: " + decided.note + ".");
+
+    const v = $("verdict");
+    if (impl === "before" && r.flagged && r.vip && r.amount <= 100000) { v.className = "verdict bad"; v.textContent = "💥 Conta marcada pelo antifraude, reembolso automático. O if do VIP vem antes do if do antifraude, e nada no método diz que essa ordem é uma regra."; }
+    else if (impl === "before") { v.className = "verdict"; v.textContent = "Um método, um canal. Para o balcão, a saída seria copiar o método e trocar os limites. Tente o Diego."; }
+    else if (ch === "app" && $("shared").checked && decided.by === "gerente regional") { v.className = "verdict bad"; v.textContent = "💥 Um pedido do app decidido pelo gerente regional do balcão: vale-troca em vez de dinheiro. O mesmo objeto supervisor tem um next só, e a corrente do balcão o sobrescreveu."; }
+    else if (ch === "app" && $("shared").checked) { v.className = "verdict"; v.textContent = "O estrago só aparece acima de R$ 2.000,00, quando o supervisor repassa. Tente o Fábio."; }
+    else if (r.flagged || r.refunds >= 3) { v.className = "verdict ok"; v.textContent = "Recusado no primeiro elo. guarded() põe o antifraude na frente de qualquer corrente: quem monta não escolhe essa posição."; }
+    else { v.className = "verdict ok"; v.textContent = "Cada elo só responde se é com ele. Mude o canal: as mesmas classes, outra montagem."; }
+  }
+
+  function load(p) {
+    $("amount").value = p.amount; $("refunds").value = p.refunds;
+    $("vip").checked = p.vip; $("flagged").checked = p.flagged; $("invoice").checked = p.invoice;
+    render();
+  }
+  PEOPLE.forEach(p => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = p.n; b.title = brl(p.amount);
+    b.addEventListener("click", () => load(p));
+    $("presets").append(b);
+  });
+  ["amount", "refunds"].forEach(id => $(id).addEventListener("input", render));
+  ["vip", "flagged", "invoice", "shared"].forEach(id => $(id).addEventListener("change", render));
+  document.querySelectorAll("[data-impl]").forEach(b => b.addEventListener("click", () => {
+    impl = b.dataset.impl;
+    document.querySelectorAll("[data-impl]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    if (impl === "before") { ch = "app"; document.querySelectorAll("[data-ch]").forEach(x => x.setAttribute("aria-pressed", x.dataset.ch === "app")); }
+    render();
+  }));
+  document.querySelectorAll("[data-ch]").forEach(b => b.addEventListener("click", () => {
+    ch = b.dataset.ch;
+    document.querySelectorAll("[data-ch]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    render();
+  }));
+  load(PEOPLE[4]);
+})();
+</script>
+</html>

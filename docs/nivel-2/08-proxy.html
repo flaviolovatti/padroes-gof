@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Proxy</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="../assets/caderno.css">
+<style>
+/* Layout: família visual do caderno, acento âmbar para os patterns estruturais (teal para os comportamentais).
+   Ordem das seções em toda página: simulador → o problema (antes) → estrutura → fluxo → depois → Java moderno →
+   quando não usar → vizinhos → onde aparece → entrevista → rodando o exemplo. */
+:root {
+  --bg: #F6F3EE; --surface: #FFFFFF; --fg: #221C14; --muted: #6E6355; --line: #E2DACD;
+  --accent: #B87400; --accent-soft: #F8ECD6;
+  --ok: #1B8656; --ok-soft: #DDF1E6; --warn: #A86A00; --warn-soft: #F8EBCF; --bad: #C13838; --bad-soft: #F8E0E0;
+  --code-bg: #EFE9DF;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #17130E; --surface: #201A13; --fg: #EEE7DC; --muted: #AFA392; --line: #3A3125;
+    --accent: #F0A92E; --accent-soft: #3A2A10; --ok: #3EC085; --ok-soft: #12301F;
+    --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #1A150F;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #17130E; --surface: #201A13; --fg: #EEE7DC; --muted: #AFA392; --line: #3A3125;
+  --accent: #F0A92E; --accent-soft: #3A2A10; --ok: #3EC085; --ok-soft: #12301F;
+  --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #1A150F;
+  color-scheme: dark;
+}
+</style><style>
+/* Específico do 12: cadeia de proxies, rastro das chamadas e painel de autoinvocação. */
+button.solid { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.note.bad { border-left-color: var(--bad); } .note.warn { border-left-color: var(--warn); }
+svg .mk-hollow { fill: var(--surface); stroke: currentColor; stroke-width: 1.5; }
+.chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 0.78rem; }
+.chain .lnk { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); }
+.chain .lnk.on { border-color: var(--accent); background: var(--accent-soft); }
+.chain .lnk.real { border-color: var(--fg); }
+.chain .arrow { color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.trace { list-style: none; margin: 0; padding: 0; font-family: var(--font-mono); font-size: 0.76rem; display: flex; flex-direction: column; gap: 3px; min-height: 9em; overflow-wrap: anywhere; }
+.trace li.head { color: var(--fg); font-weight: 600; margin-top: 6px; }
+.trace li.ok { color: var(--ok); } .trace li.bad { color: var(--bad); } .trace li.warn { color: var(--warn); }
+.trace li.mut { color: var(--muted); }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 560px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stat { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; min-width: 0; }
+.stat span { font-size: 0.75rem; color: var(--muted); }
+.stat strong { font-family: var(--font-mono); font-size: 1.25rem; font-weight: 600; overflow-wrap: anywhere; }
+.stat.bad strong { color: var(--bad); }
+.audit { list-style: none; margin: 0; padding: 0; font-family: var(--font-mono); font-size: 0.78rem; display: flex; flex-direction: column; gap: 3px; min-height: 3em; }
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <nav class="series" aria-label="Exemplos">
+    <a href="../index.html">índice</a>
+    <a href="../nivel-1/01-factory-method.html">01 Factory Method</a>
+    <a href="../nivel-1/02-abstract-factory.html">02 Abstract Factory</a>
+    <a href="../nivel-1/03-builder.html">03 Builder</a>
+    <a href="../nivel-1/04-prototype.html">04 Prototype</a>
+    <a href="../nivel-1/05-singleton.html">05 Singleton</a>
+    <a href="06-adapter.html">06 Adapter</a>
+    <a href="07-decorator.html">07 Decorator</a>
+    <a href="08-proxy.html" aria-current="page">08 Proxy</a>
+    <a href="09-composite.html">09 Composite</a>
+    <a href="10-facade.html">10 Facade</a>
+    <a href="11-bridge.html">11 Bridge</a>
+    <a href="12-flyweight.html">12 Flyweight</a>
+    <a href="../nivel-3/13-strategy.html">13 Strategy</a>
+    <a href="../nivel-3/14-state.html">14 State</a>
+    <a href="../nivel-3/15-command.html">15 Command</a>
+    <a href="../nivel-3/16-template-method.html">16 Template Method</a>
+    <a href="../nivel-3/17-chain-of-responsibility.html">17 Chain of Responsibility</a>
+    <a href="../nivel-3/18-memento.html">18 Memento</a>
+    <a href="../nivel-4/19-observer.html">19 Observer</a>
+    <a href="../nivel-4/20-mediator.html">20 Mediator</a>
+    <a href="../nivel-4/21-iterator.html">21 Iterator</a>
+    <a href="../nivel-4/22-visitor.html">22 Visitor</a>
+    <a href="../nivel-4/23-interpreter.html">23 Interpreter</a>
+    <a href="../nivel-5/24-mvvm.html">24 MVP e MVVM</a>
+    <a href="../nivel-5/25-store-reducer.html">25 Store e reducer (Flux e Redux)</a>
+  </nav>
+  <span class="eyebrow">08 · Nível 2 · Compor</span>
+  <h1>Proxy</h1>
+  <p class="lede">Um substituto com a mesma interface do objeto real, que fica entre o cliente e ele para <em>controlar o acesso</em>.
+    Ele decide quando o real é criado, quem pode alcançá-lo e o que acontece no caminho.
+    O exemplo é um catálogo de produtos num serviço remoto: conectar custa 200 ms, cada chamada 25 ms,
+    e só ADMIN pode alterar preço.</p>
+</header>
+
+<section aria-labelledby="sim-h">
+  <span class="eyebrow">Simulador</span>
+  <h2 id="sim-h">Monte a cadeia de proxies e mande chamadas</h2>
+  <p class="hint">Os custos são os do <code>RemoteCatalog</code> da demo. No modo "antes", cada cliente faz <code>new RemoteCatalog()</code> no construtor
+    e confere a permissão por conta própria. No modo "depois", todos recebem o mesmo <code>Catalog</code>, montado com as camadas ligadas.</p>
+  <div class="sim">
+    <div class="toolbar">
+      <div>
+        <span class="group-label">Implementação</span>
+        <div class="seg" role="group" aria-label="Implementação">
+          <button type="button" data-mode="before" aria-pressed="false">antes: clientes com o real</button>
+          <button type="button" data-mode="after" aria-pressed="true">depois: proxies</button>
+        </div>
+      </div>
+      <div>
+        <span class="group-label">Camadas (depois)</span>
+        <div class="seg" role="group" aria-label="Camadas">
+          <button type="button" data-layer="protected" aria-pressed="true">ProtectedCatalog</button>
+          <button type="button" data-layer="lazy" aria-pressed="true">LazyCatalog</button>
+          <button type="button" data-layer="timed" aria-pressed="false">Proxies.timed</button>
+        </div>
+      </div>
+      <div>
+        <span class="group-label">Papel do usuário atual</span>
+        <div class="seg" role="group" aria-label="Papel">
+          <button type="button" data-role="VIEWER" aria-pressed="true">VIEWER</button>
+          <button type="button" data-role="ADMIN" aria-pressed="false">ADMIN</button>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="group-label">O que cada cliente recebe</span>
+      <div class="chain" id="chain" aria-live="polite"></div>
+    </div>
+    <div>
+      <span class="group-label">Ações</span>
+      <div class="actions">
+        <button type="button" data-act="health">web: health()</button>
+        <button type="button" data-act="find">web: find("FONE-01")</button>
+        <button type="button" data-act="webPrice">web: updatePrice("CABO-02", 3990)</button>
+        <button type="button" data-act="jobPrice">job noturno: updatePrice("CABO-02", 1)</button>
+        <button type="button" class="solid" data-act="reset">reiniciar aplicação</button>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>conexões abertas</span><strong id="sConn">0</strong></div>
+      <div class="stat"><span>tempo gasto (subida + chamadas)</span><strong id="sTime">0 ms</strong></div>
+      <div class="stat"><span>chamadas ao remoto</span><strong id="sCalls">0</strong></div>
+      <div class="stat" id="sPriceBox"><span>preço de CABO-02</span><strong id="sPrice"></strong></div>
+    </div>
+    <div class="board">
+      <div class="card">
+        <h3>Rastro das chamadas <span>de fora para dentro</span></h3>
+        <ul class="trace" id="trace" aria-live="polite"></ul>
+      </div>
+      <div class="card">
+        <h3>O que observar <span id="modeName"></span></h3>
+        <div class="verdict" id="verdict"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sim">
+    <div>
+      <h3>A armadilha da autoinvocação</h3>
+      <p class="hint">O mesmo cenário 4 da demo: <code>Proxies.audited</code> audita métodos com <code>@Audited</code>.
+        <code>placeAll()</code> chama <code>this.place()</code> por dentro, e <code>this</code> é o objeto real.</p>
+    </div>
+    <div class="toolbar">
+      <div>
+        <span class="group-label">Chamadas de fora</span>
+        <div class="actions">
+          <button type="button" id="callPlace">svc.place("PED-1")</button>
+          <button type="button" id="callAll">svc.placeAll(["PED-2", "PED-3"])</button>
+          <button type="button" id="callClear">limpar</button>
+        </div>
+      </div>
+      <div>
+        <span class="group-label">Correção</span>
+        <div class="seg" role="group" aria-label="Correção">
+          <button type="button" data-fix="none" aria-pressed="true">this.place() (código da demo)</button>
+          <button type="button" data-fix="self" aria-pressed="false">self.place() (proxy injetado)</button>
+        </div>
+      </div>
+    </div>
+    <div class="board">
+      <div class="card">
+        <h3>Caminho de cada chamada <span>$Proxy0 → OrderServiceImpl</span></h3>
+        <ul class="trace" id="selfTrace" aria-live="polite"></ul>
+      </div>
+      <div class="card">
+        <h3>Log de auditoria <span id="auditCount"></span></h3>
+        <ul class="audit" id="audit"></ul>
+        <div class="verdict" id="selfVerdict"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="before-h">
+  <span class="eyebrow">O problema</span>
+  <h2 id="before-h">Antes: conexão ansiosa e permissão copiada</h2>
+  <p>Cada cliente cria o catálogo real no próprio construtor e decide sozinho quem pode alterar preço.
+    Funciona enquanto há um cliente. Com o segundo, a subida fica mais lenta e a regra de permissão diverge.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">proxy/before/Controllers.java — WebController</span>
+<pre><span class="k">public static final class</span> WebController {
+<span class="bad">  <span class="k">private final</span> Catalog catalog = <span class="k">new</span> RemoteCatalog(); <span class="c">// 200 ms na subida</span></span>
+
+  <span class="k">public</span> String health() { <span class="k">return</span> "OK"; }  <span class="c">// nem usa o catálogo</span>
+
+  <span class="k">public</span> String changePrice(String role, String sku, <span class="k">long</span> cents) {
+    <span class="k">if</span> (!role.equals("ADMIN")) <span class="k">return</span> "403";
+    catalog.updatePrice(sku, cents);
+    <span class="k">return</span> "200";
+  }
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">mesmo arquivo — NightlyRepricingJob</span>
+<pre><span class="k">public static final class</span> NightlyRepricingJob {
+  <span class="k">private final</span> Catalog catalog = <span class="k">new</span> RemoteCatalog(); <span class="c">// mais uma conexão</span>
+
+  <span class="k">public void</span> run(String role) {
+<span class="bad">    catalog.updatePrice("CABO-02", 1);  <span class="c">// esqueceu a checagem</span></span>
+  }
+}</pre>
+    </div>
+  </div>
+<pre>Subir o controller e responder o health check: OK em 210 ms, 1 conexão aberta (sem nenhum uso do catálogo)
+Web, papel VIEWER, alterar preço: 403
+Job noturno, papel VIEWER, alterar preço: aceito → CABO-02 agora custa 1 centavo  💥
+Conexões abertas: 2 (uma por cliente que fez new RemoteCatalog())</pre>
+  <div class="notes">
+    <div class="note bad"><h3>Custo pago por quem não usa</h3><p>O health check responde "OK" sem tocar no catálogo, mas a instância subiu com 200 ms de conexão. Em escala, isso é tempo de deploy, de autoscaling e de cold start.</p></div>
+    <div class="note bad"><h3>Regra de acesso copiada</h3><p>"Só ADMIN altera preço" é uma regra do catálogo, mas mora em cada cliente. O job noturno não copiou, e um VIEWER deixou o cabo a R$ 0,01.</p></div>
+    <div class="note bad"><h3>Uma conexão por cliente</h3><p>Cada <code>new RemoteCatalog()</code> é um pool, um handshake TLS e um aquecimento a mais. Ninguém decidiu quantas conexões o sistema deve ter.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="struct-h">
+  <span class="eyebrow">Estrutura</span>
+  <h2 id="struct-h">O proxy implementa o sujeito e guarda o real</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 380" role="img" aria-labelledby="struct-t">
+        <title id="struct-t">Diagrama de classes: o cliente depende da interface Catalog; RemoteCatalog, LazyCatalog e ProtectedCatalog a implementam; os dois proxies guardam outro Catalog</title>
+        <defs>
+          <marker id="tri" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M1 1 L11 6 L1 11 Z" class="mk-hollow"/></marker>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker>
+          <marker id="dia" viewBox="0 0 14 10" refX="1" refY="5" markerWidth="14" markerHeight="10" orient="auto"><path d="M1 5 L7 1 L13 5 L7 9 Z" class="mk-hollow"/></marker>
+        </defs>
+        <rect x="20" y="50" width="170" height="70" rx="8" class="box"/>
+        <text x="105" y="74" text-anchor="middle" class="t-stereo">cliente</text>
+        <text x="105" y="94" text-anchor="middle" class="t-title">Web, job, CLI</text>
+        <text x="105" y="111" text-anchor="middle" class="t-small">só conhece Catalog</text>
+
+        <rect x="320" y="30" width="260" height="110" rx="8" class="box-accent"/>
+        <text x="450" y="52" text-anchor="middle" class="t-stereo">«interface» sujeito</text>
+        <text x="450" y="70" text-anchor="middle" class="t-title">Catalog</text>
+        <line x1="320" y1="80" x2="580" y2="80" class="divider"/>
+        <text x="332" y="102" class="t-mono">+ find(sku): Product</text>
+        <text x="332" y="122" class="t-mono">+ updatePrice(sku, cents)</text>
+        <path d="M190 85 H318" class="edge" marker-end="url(#arr)"/>
+        <text x="254" y="77" text-anchor="middle" class="t-small">usa</text>
+
+        <rect x="30" y="250" width="220" height="96" rx="8" class="box"/>
+        <text x="140" y="272" text-anchor="middle" class="t-stereo">sujeito real</text>
+        <text x="140" y="290" text-anchor="middle" class="t-title">RemoteCatalog</text>
+        <text x="140" y="312" text-anchor="middle" class="t-small">construtor: conecta, 200 ms</text>
+        <text x="140" y="330" text-anchor="middle" class="t-small">cada chamada: 25 ms</text>
+
+        <rect x="340" y="250" width="220" height="96" rx="8" class="box-ok"/>
+        <text x="450" y="272" text-anchor="middle" class="t-stereo">proxy virtual</text>
+        <text x="450" y="290" text-anchor="middle" class="t-title">LazyCatalog</text>
+        <text x="450" y="312" text-anchor="middle" class="t-mono">- factory: Supplier&lt;Catalog&gt;</text>
+        <text x="450" y="330" text-anchor="middle" class="t-mono">- volatile real: Catalog</text>
+
+        <rect x="650" y="250" width="230" height="96" rx="8" class="box-ok"/>
+        <text x="765" y="272" text-anchor="middle" class="t-stereo">proxy de proteção</text>
+        <text x="765" y="290" text-anchor="middle" class="t-title">ProtectedCatalog</text>
+        <text x="765" y="312" text-anchor="middle" class="t-mono">- real: Catalog</text>
+        <text x="765" y="330" text-anchor="middle" class="t-mono">- currentRole: Supplier&lt;String&gt;</text>
+
+        <path d="M140 250 V200 H450" class="edge"/>
+        <path d="M450 250 V200" class="edge"/>
+        <path d="M765 250 V200 H450" class="edge"/>
+        <path d="M450 200 V142" class="edge" marker-end="url(#tri)"/>
+
+        <path d="M560 290 C 620 230, 620 150, 582 120" class="edge-dash" marker-start="url(#dia)" marker-end="url(#arr)"/>
+        <path d="M880 290 C 900 200, 760 120, 582 100" class="edge-dash" marker-start="url(#dia)" marker-end="url(#arr)"/>
+        <text x="640" y="190" class="t-small">guardam outro Catalog</text>
+        <text x="640" y="206" class="t-small">(o real ou outro proxy)</text>
+        <text x="450" y="372" text-anchor="middle" class="t-small">Triângulo vazio = implementa. Losango = guarda uma referência. Os proxies se encaixam um dentro do outro.</text>
+      </svg>
+    </div>
+    <figcaption>As peças do pattern: o <b>sujeito</b> (<code>Catalog</code>), o <b>sujeito real</b> (<code>RemoteCatalog</code>) e os <b>proxies</b>, que implementam a mesma interface e repassam.
+      É a mesma forma do Decorator. A diferença está no que o proxy faz com a chamada: ele decide <em>se</em>, <em>quando</em> e <em>como</em> o real é alcançado.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="flow-h">
+  <span class="eyebrow">Fluxo</span>
+  <h2 id="flow-h">Primeira alteração de preço como ADMIN</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 360" role="img" aria-labelledby="flow-t">
+        <title id="flow-t">Sequência: o cliente chama ProtectedCatalog.updatePrice, que confere o papel e repassa ao LazyCatalog; este cria o RemoteCatalog na primeira chamada e repassa; o real altera o preço</title>
+        <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker></defs>
+        <rect x="20" y="16" width="130" height="34" rx="6" class="box"/><text x="85" y="38" text-anchor="middle" class="t-title">Cliente</text>
+        <rect x="220" y="16" width="170" height="34" rx="6" class="box-ok"/><text x="305" y="38" text-anchor="middle" class="t-title">ProtectedCatalog</text>
+        <rect x="460" y="16" width="150" height="34" rx="6" class="box-ok"/><text x="535" y="38" text-anchor="middle" class="t-title">LazyCatalog</text>
+        <rect x="690" y="16" width="170" height="34" rx="6" class="box"/><text x="775" y="38" text-anchor="middle" class="t-title">RemoteCatalog</text>
+        <line x1="85" y1="50" x2="85" y2="345" class="life"/><line x1="305" y1="50" x2="305" y2="345" class="life"/>
+        <line x1="535" y1="50" x2="535" y2="345" class="life"/><line x1="775" y1="140" x2="775" y2="345" class="life"/>
+        <rect x="299" y="72" width="12" height="250" class="act"/>
+        <rect x="529" y="128" width="12" height="180" class="act"/>
+        <path d="M85 78 H297" class="edge" marker-end="url(#a2)"/><text x="190" y="72" text-anchor="middle" class="t-mono">updatePrice(CABO-02, 3990)</text>
+        <text x="320" y="104" class="t-mono">currentRole.get() == "ADMIN"?</text>
+        <text x="320" y="120" class="t-small">VIEWER → SecurityException, o real nem é tocado</text>
+        <path d="M311 134 H527" class="edge" marker-end="url(#a2)"/><text x="420" y="128" text-anchor="middle" class="t-mono">updatePrice(...)</text>
+        <text x="552" y="162" class="t-mono">real == null?</text>
+        <path d="M541 176 H770" class="edge-dash" marker-end="url(#a2)"/><text x="655" y="170" text-anchor="middle" class="t-mono">factory.get()</text>
+        <rect x="694" y="186" width="162" height="40" rx="6" class="box-soft"/>
+        <text x="775" y="204" text-anchor="middle" class="t-small">new RemoteCatalog()</text>
+        <text x="775" y="219" text-anchor="middle" class="t-mono">conecta: 200 ms</text>
+        <path d="M541 252 H769" class="edge" marker-end="url(#a2)"/><text x="655" y="246" text-anchor="middle" class="t-mono">updatePrice(...) 25 ms</text>
+        <path d="M769 282 H543" class="edge-dash" marker-end="url(#a2)"/>
+        <path d="M529 302 H313" class="edge-dash" marker-end="url(#a2)"/>
+        <path d="M299 322 H93" class="edge-dash" marker-end="url(#a2)"/><text x="190" y="316" text-anchor="middle" class="t-small">ok</text>
+        <text x="552" y="342" class="t-small">da segunda chamada em diante: real já existe, só 25 ms</text>
+      </svg>
+    </div>
+    <figcaption>Cada proxy controla uma coisa. A proteção vem por fora: se ela recusa, nem a conexão é aberta. A criação adiada vem por dentro: o primeiro uso paga 200 ms e os seguintes não.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="after-h">
+  <span class="eyebrow">Depois</span>
+  <h2 id="after-h">Dois proxies, cada um com uma responsabilidade</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">proxy/after/LazyCatalog.java — proxy virtual</span>
+<pre><span class="k">public final class</span> LazyCatalog <span class="k">implements</span> Catalog {
+  <span class="k">private final</span> Supplier&lt;Catalog&gt; factory;
+  <span class="k">private volatile</span> Catalog real;
+
+  <span class="k">private</span> Catalog real() {
+    Catalog r = real;
+<span class="hl">    <span class="k">if</span> (r == <span class="k">null</span>) {</span>
+      <span class="k">synchronized</span> (<span class="k">this</span>) {
+        r = real;
+        <span class="k">if</span> (r == <span class="k">null</span>) real = r = factory.get();
+      }
+    }
+    <span class="k">return</span> r;
+  }
+
+  <span class="k">public</span> Product find(String sku) { <span class="k">return</span> real().find(sku); }
+  <span class="k">public void</span> updatePrice(String sku, <span class="k">long</span> c) { real().updatePrice(sku, c); }
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">proxy/after/ProtectedCatalog.java — proxy de proteção</span>
+<pre><span class="k">public</span> Product find(String sku) {
+  <span class="k">return</span> real.find(sku);                 <span class="c">// leitura liberada</span>
+}
+
+<span class="k">public void</span> updatePrice(String sku, <span class="k">long</span> cents) {
+  String role = currentRole.get();
+<span class="hl">  <span class="k">if</span> (!"ADMIN".equals(role)) <span class="k">throw new</span> SecurityException(</span>
+      "updatePrice exige ADMIN (atual: " + role + ")");
+  <span class="k">if</span> (cents &lt;= 0) <span class="k">throw new</span> IllegalArgumentException(
+      "preço precisa ser positivo");
+  real.updatePrice(sku, cents);
+}</pre>
+      <span class="file-tag">a montagem, num lugar só</span>
+<pre>Catalog catalog = <span class="k">new</span> ProtectedCatalog(
+    <span class="k">new</span> LazyCatalog(RemoteCatalog::<span class="k">new</span>),
+    () -> role[0]);</pre>
+    </div>
+  </div>
+<pre>Criar o proxy: 1 ms, conectado? false
+Primeiro find(): Fone Bluetooth em 245 ms (conectou agora)
+Segundo find():  33 ms (conexão já existe). Conexões abertas: 1
+updatePrice como VIEWER ✗ updatePrice exige ADMIN (atual: VIEWER)
+updatePrice como ADMIN  ✓ novo preço 3990</pre>
+  <p>Web, job noturno e CLI recebem o mesmo <code>Catalog</code> protegido. A regra de acesso deixou de ser algo que cada cliente precisa lembrar e passou a ser uma propriedade do objeto que eles recebem.
+    O <code>double-checked locking</code> com <code>volatile</code> garante que duas threads chegando juntas no primeiro <code>find()</code> não abram duas conexões (é o mesmo raciocínio do <a href="../nivel-1/05-singleton.html">10 Singleton</a>).</p>
+</section>
+
+<section aria-labelledby="modern-h">
+  <span class="eyebrow">Java moderno</span>
+  <h2 id="modern-h">Proxy dinâmico: um handler para qualquer interface</h2>
+  <p>Escrever um proxy à mão por interface não escala. O JDK gera a classe do proxy em runtime com <code>java.lang.reflect.Proxy</code>:
+    um único <code>InvocationHandler</code> recebe toda chamada, com o <code>Method</code> e os argumentos. É o mecanismo de Spring AOP, Mockito, Feign e pools de conexão.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">proxy/modern/Proxies.java — timed</span>
+<pre><span class="k">public static</span> &lt;T&gt; T timed(Class&lt;T&gt; type, T target, Consumer&lt;String&gt; log) {
+  InvocationHandler h = (proxy, method, args) -> {
+    <span class="k">long</span> t = System.nanoTime();
+    <span class="k">try</span> {
+      <span class="k">return</span> method.invoke(target, args);
+<span class="hl">    } <span class="k">catch</span> (InvocationTargetException e) {</span>
+      <span class="k">throw</span> e.getCause();   <span class="c">// devolve a exceção original</span>
+    } <span class="k">finally</span> {
+      log.accept(type.getSimpleName() + "." + method.getName()
+          + " " + (System.nanoTime() - t) / 1_000_000 + " ms");
+    }
+  };
+  <span class="k">return</span> (T) Proxy.newProxyInstance(
+      type.getClassLoader(), <span class="k">new</span> Class&lt;?&gt;[]{type}, h);
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">proxy/modern/Proxies.java — a armadilha</span>
+<pre><span class="k">public static final class</span> OrderServiceImpl <span class="k">implements</span> OrderService {
+  @Audited
+  <span class="k">public void</span> place(String orderId) { ... }
+
+  <span class="k">public void</span> placeAll(List&lt;String&gt; ids) {
+<span class="bad">    <span class="k">for</span> (String id : ids) <span class="k">this</span>.place(id);  <span class="c">// this = objeto real</span></span>
+  }
+}</pre>
+<pre>Classe do objeto recebido: $Proxy0
+  Catalog.find 237 ms
+  Catalog.find 28 ms
+place(PED-1) chamado de fora e placeAll(PED-2, PED-3) que chama this.place():
+  [auditoria] place[PED-1]
+PED-2 e PED-3 não foram auditados</pre>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Mecanismo</th><th>Como gera o proxy</th><th>Limite</th></tr></thead>
+      <tbody>
+        <tr class="us"><td>Classe escrita à mão (after)</td><td>Você implementa a interface e repassa.</td><td>Uma classe por interface; bom quando a lógica é específica (permissão de <code>updatePrice</code>).</td></tr>
+        <tr><td><code>java.lang.reflect.Proxy</code> (modern)</td><td>Classe <code>$ProxyN</code> gerada em runtime que implementa as interfaces pedidas.</td><td>Só interfaces. Chamadas por reflexão; exceções chegam embrulhadas em <code>InvocationTargetException</code>.</td></tr>
+        <tr><td>Subclasse gerada (CGLIB, ByteBuddy)</td><td>Gera uma subclasse da classe concreta e sobrescreve os métodos.</td><td>Não funciona com classe ou método <code>final</code>, nem com métodos privados. É o que o Spring usa quando não há interface.</td></tr>
+        <tr><td>Weaving (AspectJ)</td><td>Altera o bytecode da própria classe, em compilação ou no carregamento.</td><td>Não há proxy, então não há armadilha de autoinvocação; em troca, build e depuração mais complexos.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="when-h">
+  <span class="eyebrow">Trade-offs</span>
+  <h2 id="when-h">Quando não usar, e os erros comuns</h2>
+  <div class="notes">
+    <div class="note warn"><h3>Autoinvocação</h3><p>O proxy só intercepta chamadas que passam por ele. <code>this.place()</code> dentro do objeto real pula o proxy: sem auditoria, sem <code>@Transactional</code>, sem <code>@Cacheable</code>. Saídas: mover o método para outro bean, injetar o próprio proxy (<code>self</code>) ou usar weaving.</p></div>
+    <div class="note warn"><h3>Latência escondida</h3><p>O cliente acha que chama um objeto local. Um proxy remoto ou preguiçoso transforma um getter num round-trip de rede. Em loop, é o N+1 do Hibernate: cada <code>pedido.getCliente()</code> é uma consulta.</p></div>
+    <div class="note warn"><h3>Erro longe da causa</h3><p>O proxy preguiçoso adia a conexão, e com ela o erro. Uma credencial errada que derrubaria a subida aparece no primeiro pedido do cliente. Para dependências críticas, falhe na subida (health check que força a conexão).</p></div>
+    <div class="note warn"><h3>Identidade e tipo</h3><p>O objeto recebido é <code>$Proxy0</code>, não <code>RemoteCatalog</code>. <code>getClass()</code>, <code>instanceof</code> na classe concreta e <code>equals</code> mal escrito quebram. Programe contra a interface.</p></div>
+    <div class="note ok"><h3>Sinal de que vale a pena</h3><p>A mesma preocupação de acesso (criar tarde, conferir permissão, falar com a rede, medir) aparece em vários clientes do mesmo objeto, e não é responsabilidade de nenhum deles.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="near-h">
+  <span class="eyebrow">Vizinhos</span>
+  <h2 id="near-h">Proxy, Decorator, Adapter e Facade</h2>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Pattern</th><th>Interface em relação ao objeto</th><th>Intenção</th><th>Quem cria o objeto de dentro</th></tr></thead>
+      <tbody>
+        <tr class="us"><td>Proxy</td><td>A mesma.</td><td>Controlar o acesso: quando criar, quem pode, onde está (rede), se repete (cache).</td><td>Muitas vezes o próprio proxy (o <code>LazyCatalog</code> recebe a fábrica, não o objeto).</td></tr>
+        <tr><td><a href="07-decorator.html">Decorator</a></td><td>A mesma.</td><td>Acrescentar comportamento combinável (log, retry, métrica).</td><td>Quem monta a pilha, e passa o objeto pronto.</td></tr>
+        <tr><td><a href="06-adapter.html">Adapter</a></td><td>Diferente: traduz uma interface na outra.</td><td>Fazer caber o que não cabe.</td><td>Quem monta.</td></tr>
+        <tr><td><a href="10-facade.html">Facade</a></td><td>Nova e mais simples, sobre vários objetos.</td><td>Esconder a coreografia de um subsistema.</td><td>A fachada usa objetos que já existem.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Os tipos clássicos de proxy: <b>virtual</b> (criação adiada, o <code>LazyCatalog</code>), <b>de proteção</b> (permissão, o <code>ProtectedCatalog</code>),
+    <b>remoto</b> (um stub local para um objeto em outra máquina, como RMI e gRPC), <b>de cache</b> (devolve sem chamar o real) e <b>referência inteligente</b> (conta referências, registra acesso, solta recursos).</p>
+</section>
+
+<section aria-labelledby="mkt-h">
+  <span class="eyebrow">Mercado</span>
+  <h2 id="mkt-h">Como o mercado usa</h2>
+  <p>Proxies estão em toda aplicação Java, quase sempre gerados: o Spring embrulha beans, o Hibernate embrulha entidades, o pool embrulha conexões, o cliente HTTP declarativo embrulha uma interface. Os incidentes vêm de esquecer que há um proxy no meio: chamada interna que não passa por ele, getter que vira consulta, erro que aparece longe da causa.</p>
+    <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Onde</th><th>Proxy</th><th>Tipo</th></tr></thead>
+      <tbody>
+        <tr><td>Spring AOP</td><td><code>@Transactional</code>, <code>@Cacheable</code>, <code>@Async</code>, <code>@PreAuthorize</code></td><td>Proxy dinâmico (interface) ou CGLIB (classe). A armadilha da autoinvocação vale para todos.</td></tr>
+        <tr><td>Hibernate / JPA</td><td>Entidades <code>LAZY</code> e <code>getReference()</code></td><td>Virtual. Fora da sessão, o primeiro acesso dá <code>LazyInitializationException</code>.</td></tr>
+        <tr><td>Mockito</td><td><code>mock()</code> e <code>spy()</code></td><td>Subclasse gerada (ByteBuddy) que registra e responde chamadas.</td></tr>
+        <tr><td>Feign, Retrofit</td><td>Interface anotada vira cliente HTTP</td><td>Remoto, com <code>java.lang.reflect.Proxy</code>.</td></tr>
+        <tr><td>HikariCP</td><td><code>ProxyConnection</code></td><td>Referência inteligente: <code>close()</code> devolve ao pool em vez de fechar o socket.</td></tr>
+        <tr><td>RMI, gRPC</td><td>Stubs gerados</td><td>Remoto: a chamada local vira mensagem pela rede.</td></tr>
+        <tr><td>JDK</td><td><code>Collections.unmodifiableList</code></td><td>Parecido com proteção: mesma interface, recusa escrita.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="cases">
+    <div class="case"><span class="who">Hibernate · entidades LAZY</span><h3>Proxy virtual que vira consulta</h3>
+      <p><b>Problema:</b> carregar um pedido sem trazer junto o cliente, os itens e o endereço.</p>
+      <p><b>Escolha:</b> associações <code>LAZY</code> devolvem um proxy; o primeiro acesso dispara a consulta, se a sessão ainda estiver aberta.</p>
+      <p><b>Por quê:</b> é o <code>LazyCatalog</code>: o custo só é pago se o objeto for usado.</p>
+      <p><b>Trade-off:</b> num laço, cada <code>pedido.getCliente().getNome()</code> é uma consulta (N+1); fora da sessão, é <code>LazyInitializationException</code>.</p></div>
+    <div class="case"><span class="who">HikariCP · ProxyConnection</span><h3>close() que não fecha</h3>
+      <p><b>Problema:</b> abrir conexão com o banco custa caro, mas o código precisa chamar <code>close()</code>.</p>
+      <p><b>Escolha:</b> o pool entrega um proxy da conexão; <code>close()</code> devolve a conexão ao pool e desfaz o estado alterado (autocommit, isolamento).</p>
+      <p><b>Por quê:</b> referência inteligente: o cliente usa a interface normal e o proxy cuida do ciclo de vida.</p>
+      <p><b>Trade-off:</b> quem não chama <code>close()</code> vaza a conexão do pool, e o erro aparece como timeout em outra requisição (<a href="https://flaviolovatti.github.io/system-design-learning/traffic/69-connection-pooling.html">Connection pooling e head-of-line blocking (system-design-learning, 69)</a>).</p></div>
+    <div class="case"><span class="who">OpenFeign · Retrofit</span><h3>Interface anotada, chamada pela rede</h3>
+      <p><b>Problema:</b> escrever clientes HTTP para dezenas de endpoints internos.</p>
+      <p><b>Escolha:</b> declarar a interface com anotações; a biblioteca gera um <code>java.lang.reflect.Proxy</code> que monta a requisição.</p>
+      <p><b>Por quê:</b> proxy remoto: o chamador programa contra uma interface Java.</p>
+      <p><b>Trade-off:</b> a chamada parece local e ganha os problemas de rede sem avisar: latência, timeout, retry e falha parcial precisam ser configurados.</p></div>
+    <div class="case"><span class="who">Spring Security · @PreAuthorize</span><h3>Proxy de proteção declarativo</h3>
+      <p><b>Problema:</b> conferir permissões em centenas de métodos de serviço.</p>
+      <p><b>Escolha:</b> <code>@PreAuthorize("hasRole('ADMIN')")</code>, avaliado por um interceptor no proxy do bean antes de chamar o método.</p>
+      <p><b>Por quê:</b> é o <code>ProtectedCatalog</code>, sem escrever a classe.</p>
+      <p><b>Trade-off:</b> autoinvocação pula a checagem: um método público sem anotação que chama o anotado internamente libera o acesso.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="cfg-h">
+  <span class="eyebrow">Ferramentas</span>
+  <h2 id="cfg-h">Tecnologias e configurações que importam</h2>
+  <p>As configurações abaixo decidem quando o proxy busca o objeto real, como ele é gerado e quanto tempo espera. Os valores padrão estão indicados só onde são estáveis e bem documentados; versões mudam, então confira a documentação da versão que você usa.</p>
+  <p class="hint">No celular, a tabela rola para o lado dentro do quadro.</p>
+  <div class="table-wrap"><table class="t cfg">
+    <thead><tr><th>ferramenta</th><th>parâmetro</th><th>efeito</th><th>padrão</th><th>armadilha comum</th></tr></thead>
+    <tbody>
+      <tr><td>JPA</td><td class="param"><code>fetch = FetchType.LAZY</code></td><td>associação devolvida como proxy</td><td><code>@ManyToOne</code> e <code>@OneToOne</code>: <code>EAGER</code>; coleções: <code>LAZY</code></td><td>esquecer que <code>@ManyToOne</code> é eager por padrão e carregar meio banco a cada consulta</td></tr>
+      <tr><td>JPA</td><td class="param"><code>JOIN FETCH</code> · <code>@EntityGraph</code></td><td>traz a associação junto, sem proxy</td><td>—</td><td>usar <code>JOIN FETCH</code> em duas coleções na mesma consulta e multiplicar as linhas</td></tr>
+      <tr><td>Hibernate</td><td class="param"><code>hibernate.enable_lazy_load_no_trans</code></td><td>permite inicializar proxies fora da transação</td><td><code>false</code></td><td>ligar para "resolver" a <code>LazyInitializationException</code>: cada acesso abre uma sessão e uma consulta escondidas</td></tr>
+      <tr><td>Spring Boot</td><td class="param"><code>spring.jpa.open-in-view</code></td><td>mantém a sessão aberta até a resposta, e os proxies funcionando no controller</td><td><code>true</code> (com aviso)</td><td>consultas disparadas pela serialização do JSON, sem ninguém ver</td></tr>
+      <tr><td>Spring</td><td class="param"><code>@EnableAspectJAutoProxy(exposeProxy = true)</code> · <code>AopContext.currentProxy()</code></td><td>permite chamar o próprio proxy de dentro do bean</td><td><code>false</code></td><td>usar como solução padrão para autoinvocação, em vez de mover o método para outro bean</td></tr>
+      <tr><td>Spring</td><td class="param"><code>@Lazy</code> no ponto de injeção</td><td>injeta um proxy que resolve o bean no primeiro uso</td><td>—</td><td>esconder um ciclo de dependências que deveria ser desfeito</td></tr>
+      <tr><td>HikariCP</td><td class="param"><code>leakDetectionThreshold</code> · <code>maximumPoolSize</code></td><td>avisa quando uma conexão fica fora do pool tempo demais; tamanho do pool</td><td>0 (desligado) · 10</td><td>deixar a detecção desligada e só descobrir o vazamento quando o pool esgota</td></tr>
+      <tr><td>Spring Cloud OpenFeign</td><td class="param"><code>spring.cloud.openfeign.client.config.default.connectTimeout</code> · <code>readTimeout</code></td><td>prazos do proxy remoto</td><td>10 s · 60 s</td><td>um minuto de espera por padrão numa chamada que deveria levar 50 ms</td></tr>
+      <tr><td>gRPC</td><td class="param"><code>stub.withDeadlineAfter(...)</code></td><td>prazo da chamada remota, propagado ao servidor</td><td>sem prazo</td><td>stub sem deadline espera para sempre</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="lazy-h">
+  <span class="eyebrow">Onde aparece</span>
+  <h2 id="lazy-h">O proxy lazy sem N+1, na prática</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">Antes · um proxy por pedido, uma consulta por acesso</span>
+<pre><span class="k">for</span> (Order o : orderRepo.findByStatus(PAID)) {
+<span class="hl">  report.add(o.getCustomer().getName());  <span class="c">// SELECT por pedido</span></span>
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">OrderRepository.java · a associação vem junto</span>
+<pre><span class="k">interface</span> OrderRepository <span class="k">extends</span> JpaRepository&lt;Order, Long&gt; {
+<span class="hl">  <span class="k">@EntityGraph</span>(attributePaths = <span class="c">"customer"</span>)</span>
+  List&lt;Order&gt; findByStatus(Status s);
+}</pre>
+      <p class="hint">Com <code>spring.jpa.open-in-view=false</code>, o N+1 que a serialização escondia vira <code>LazyInitializationException</code> nos testes, e alguém decide de propósito o que buscar.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="prod-h">
+  <span class="eyebrow">Operação</span>
+  <h2 id="prod-h">Em produção</h2>
+  <div class="notes">
+    <div class="note"><h3>Conte as consultas por requisição</h3><p>Uma métrica ou um log com o número de SQL por requisição revela o proxy lazy em laço. Em testes, uma asserção de "no máximo N consultas" pega o N+1 antes do deploy.</p></div>
+    <div class="note"><h3>Toda chamada remota tem prazo</h3><p>Proxy remoto sem timeout é thread presa. Configure prazo por cliente, e propague o deadline da requisição de entrada quando o protocolo permitir.</p></div>
+    <div class="note"><h3>Force a conexão na subida</h3><p>Proxy preguiçoso adia o erro. Para dependências críticas, um health check que força a criação do objeto real faz o deploy falhar com credencial errada, em vez do primeiro cliente.</p></div>
+    <div class="note"><h3>Revise autoinvocação nos métodos protegidos</h3><p>Métodos com <code>@PreAuthorize</code>, <code>@Transactional</code> ou <code>@Cacheable</code> chamados de dentro da mesma classe não passam pelo proxy. Uma regra de revisão (ou de arquitetura) evita brechas de permissão.</p></div>
+    <div class="note"><h3>Ligue a detecção de vazamento</h3><p>No pool de conexões, um limite de detecção um pouco acima da transação mais longa aponta o stack trace de quem pegou a conexão e não devolveu.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="iv-h">
+  <span class="eyebrow">Entrevista</span>
+  <h2 id="iv-h">Perguntas que aparecem em entrevista</h2>
+  <div>
+    <h3 class="iv-group">Básicas</h3>
+    <details><summary>Qual a diferença entre Proxy e Decorator, se o código é igual?</summary><p>A forma é a mesma: implementa a interface, guarda o objeto, repassa. A intenção muda. O decorador acrescenta comportamento e costuma ser empilhado à vontade por quem monta. O proxy controla o acesso ao real: pode nem chamá-lo (proteção, cache), pode criá-lo só quando precisar (virtual) ou pode estar falando com outra máquina (remoto). Pista prática: se o proxy é quem cria o objeto real, é proxy.</p></details>
+    <details><summary>Por que um método @Transactional chamado de dentro da própria classe não abre transação?</summary><p>Porque a transação é aberta pelo proxy que o Spring pôs na frente do bean. <code>this.metodo()</code> chama o objeto real direto, sem passar pelo proxy. É exatamente o que a demo mostra com <code>placeAll()</code> e <code>this.place()</code>. Correções: mover o método para outro bean, injetar o próprio bean (<code>@Lazy self</code>) e chamar <code>self.metodo()</code>, ou usar AspectJ com weaving.</p></details>
+    <details><summary>Quando o Spring usa proxy JDK e quando usa CGLIB?</summary><p>O proxy JDK só implementa interfaces; o CGLIB gera uma subclasse da classe concreta. O Spring Boot usa CGLIB por padrão (<code>proxyTargetClass=true</code>), o que permite injetar pela classe. Por isso classes e métodos <code>final</code>, ou métodos <code>private</code>, não são interceptados.</p></details>
+
+    <h3 class="iv-group">Aprofundamento</h3>
+    <details><summary>Como fazer o proxy virtual ser thread-safe?</summary><p>Duas threads podem chegar juntas na primeira chamada. Com um <code>if (real == null)</code> simples, as duas criam o real (duas conexões). O <code>LazyCatalog</code> usa double-checked locking com <code>volatile</code>: a leitura rápida não trava, e só a primeira criação entra no <code>synchronized</code>. Alternativas: holder idiom (se for estático) ou um <code>Lazy&lt;T&gt;</code> como o do <a href="../nivel-1/05-singleton.html">Singleton (05)</a>.</p></details>
+    <details><summary>Que problemas um proxy remoto traz?</summary><p>As falácias da computação distribuída: a rede falha, tem latência e o objeto do outro lado pode ter mudado. Um método que parece um getter pode levar segundos ou lançar erro de rede. Por isso clientes remotos bons deixam o custo visível (timeouts, retries e tipos de erro explícitos) em vez de fingir que a chamada é local.</p></details>
+    <details><summary>O que é o problema N+1 e qual a relação com proxy?</summary><p>Uma consulta traz N objetos, e o acesso a uma associação lazy em cada um dispara mais uma consulta: N+1 no total. Cada associação é um proxy virtual que vai ao banco no primeiro acesso. A solução é decidir na consulta o que vem junto (<code>JOIN FETCH</code>, <code>@EntityGraph</code>, carregamento em lote com <code>@BatchSize</code>).</p></details>
+
+    <h3 class="iv-group">Follow-ups do entrevistador</h3>
+    <details><summary>Um usuário sem permissão conseguiu alterar preços, mesmo com <code>@PreAuthorize("hasRole('ADMIN')")</code> no método. Como?</summary>
+      <p>Ele chamou outro método público do mesmo bean, sem anotação, que chamava o protegido internamente (<code>this.changePrice(...)</code>). A chamada interna não passa pelo proxy, e a checagem não roda.</p>
+      <p class="fu"><b>Follow-up:</b> "Como achar outros casos?" Uma regra de arquitetura que proíbe métodos anotados de serem chamados pela própria classe, ou anotar a classe inteira e liberar explicitamente.</p>
+      <p class="pit"><b>Erro comum:</b> mover a checagem para o controller, onde outras entradas (jobs, filas) não passam.</p></details>
+    <details><summary>A tela de pedidos ficou lenta depois de um campo novo no JSON de resposta. O código de consulta não mudou. Por quê?</summary>
+      <p>O campo novo vem de uma associação lazy. Com <code>open-in-view</code> ligado, o Jackson acessa o proxy ao serializar cada pedido e dispara uma consulta por pedido, depois que o serviço já terminou.</p>
+      <p class="fu"><b>Follow-up:</b> "Como deixar isso visível?" Desligar <code>open-in-view</code> e responder com DTOs montados no serviço, a partir de uma consulta que traz o necessário.</p>
+      <p class="pit"><b>Erro comum:</b> serializar a entidade JPA direto na resposta.</p></details>
+    <details><summary>Um serviço lento derrubou o seu, que só faz chamadas Feign para ele. Como o proxy contribuiu?</summary>
+      <p>Cada chamada ficou presa até o <code>readTimeout</code> padrão, de um minuto. As threads do servidor se esgotaram esperando, e requisições que nem dependiam do serviço lento pararam.</p>
+      <p class="fu"><b>Follow-up:</b> "Além do timeout?" Bulkhead (limite de chamadas simultâneas por dependência) e circuit breaker, como em <a href="https://flaviolovatti.github.io/system-design-learning/resilience/06-circuit-breaker.html">Circuit breaker (system-design-learning, 06)</a> e <a href="https://flaviolovatti.github.io/system-design-learning/resilience/07-bulkhead.html">Bulkhead (system-design-learning, 07)</a>.</p>
+      <p class="pit"><b>Erro comum:</b> aumentar o pool de threads do servidor.</p></details>
+  </div>
+</section>
+
+<section aria-labelledby="run-h">
+  <span class="eyebrow">Rodando o exemplo</span>
+  <h2 id="run-h">Demo em 4 cenários</h2>
+<pre>./mvnw -q compile exec:java -Dexec.args=proxy</pre>
+  <ul class="plain">
+    <li><b>Cenário 1</b>: o controller conecta na subida mesmo para o health check; a web recusa um VIEWER com 403 e o job noturno aceita, deixando o cabo a 1 centavo; duas conexões abertas.</li>
+    <li><b>Cenário 2</b>: o <code>LazyCatalog</code> nasce em 1 ms sem conectar; o primeiro <code>find()</code> paga a conexão e o segundo não.</li>
+    <li><b>Cenário 3</b>: o <code>ProtectedCatalog</code> libera leitura, recusa <code>updatePrice</code> como VIEWER e aceita como ADMIN; os proxies se compõem (Protected → Lazy → Remote).</li>
+    <li><b>Cenário 4</b>: <code>Proxies.timed</code> cronometra qualquer interface com um único handler, e <code>Proxies.audited</code> mostra a armadilha da autoinvocação.</li>
+  </ul>
+  <p class="hint">Código em <code>src/main/java/gof/proxy</code>, com os subpacotes <code>before</code>, <code>after</code> e <code>modern</code>.</p>
+  <p class="hint">Para rodar: no IntelliJ, abra <code>src/main/java/gof/proxy/ProxyDemo.java</code> e clique em Run. No terminal: <code>./mvnw -q compile exec:java -Dexec.args=08</code>.</p>
+</section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const brl = c => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const st = { mode: "after", layers: { protected: true, lazy: true, timed: false }, role: "VIEWER", fix: "none" };
+  let w;   // estado da "aplicação" simulada
+
+  function line(text, cls, depth) {
+    const li = document.createElement("li");
+    if (cls) li.className = cls;
+    li.style.paddingLeft = (depth || 0) * 14 + "px";
+    li.textContent = text;
+    return li;
+  }
+  function push(text, cls, depth) { w.trace.push(line(text, cls, depth)); }
+
+  function startup() {
+    w = { connections: 0, time: 0, calls: 0, price: 4990, connected: false, trace: [], bug: false, denied: 0 };
+    push("subida da aplicação", "head");
+    if (st.mode === "before") {
+      ["WebController", "NightlyRepricingJob"].forEach(c => {
+        w.connections++; w.time += 200;
+        push(c + ": new RemoteCatalog() no construtor → conecta, 200 ms", "warn", 1);
+      });
+    } else if (st.layers.lazy) {
+      push("new LazyCatalog(RemoteCatalog::new): 0 ms, conectado? não", "ok", 1);
+    } else {
+      w.connections++; w.time += 200; w.connected = true;
+      push("sem LazyCatalog: new RemoteCatalog() na montagem → conecta, 200 ms", "warn", 1);
+    }
+    render();
+  }
+
+  function remote(method, cents, depth) {
+    w.calls++;
+    if (method === "find") { push("[RemoteCatalog] find(\"FONE-01\") 25 ms → Fone Bluetooth", "", depth); return "Fone Bluetooth"; }
+    w.price = cents;
+    push("[RemoteCatalog] updatePrice(\"CABO-02\", " + cents + ") 25 ms", "", depth);
+    return "novo preço " + cents;
+  }
+
+  function viaProxies(client, method, cents) {
+    let d = 1, cost = 0;
+    if (st.layers.timed) { push("[Proxies.timed] → InvocationHandler cronometra e repassa", "mut", d); d++; }
+    const finish = () => { if (st.layers.timed) push("[Proxies.timed] log: Catalog." + method + " " + cost + " ms", "mut", 1); w.time += cost; };
+    if (st.layers.protected) {
+      if (method === "updatePrice" && st.role !== "ADMIN") {
+        w.denied++;
+        push("[ProtectedCatalog] ✗ SecurityException: updatePrice exige ADMIN (atual: " + st.role + ")", "bad", d);
+        push("o real nem foi tocado: nenhuma conexão, nenhuma chamada", "mut", d);
+        finish();
+        return;
+      }
+      push(method === "find" ? "[ProtectedCatalog] leitura liberada → repassa" : "[ProtectedCatalog] papel ADMIN → repassa", "ok", d);
+      d++;
+    }
+    if (st.layers.lazy) {
+      if (!w.connected) {
+        w.connected = true; w.connections++; cost += 200;
+        push("[LazyCatalog] real == null → factory.get(): new RemoteCatalog() conecta, 200 ms", "warn", d);
+      } else {
+        push("[LazyCatalog] real já existe → repassa", "", d);
+      }
+      d++;
+    }
+    cost += 25;
+    const r = remote(method, cents, d);
+    if (method === "updatePrice" && st.role !== "ADMIN") { w.bug = true; push("💥 um " + st.role + " alterou o preço: sem ProtectedCatalog, ninguém barrou", "bad", 1); }
+    finish();
+    push("← " + r, "ok", 1);
+  }
+
+  function act(a) {
+    const role = st.role;
+    if (a === "health") {
+      push("web: health()", "head");
+      push("→ \"OK\" sem tocar no catálogo (0 ms)", "ok", 1);
+      if (st.mode === "before" || !st.layers.lazy) push("mas a conexão da subida já foi paga, mesmo sem uso", "warn", 1);
+    } else if (st.mode === "before") {
+      if (a === "find") {
+        push("web: find(\"FONE-01\") no RemoteCatalog próprio", "head");
+        w.time += 25; remote("find", 0, 1);
+      } else if (a === "webPrice") {
+        push("web: changePrice(\"" + role + "\", \"CABO-02\", 3990)", "head");
+        if (role !== "ADMIN") { w.denied++; push("WebController: if (!role.equals(\"ADMIN\")) return \"403\"", "ok", 1); }
+        else { w.time += 25; remote("updatePrice", 3990, 1); push("← 200", "ok", 1); }
+      } else {
+        push("job noturno: run(\"" + role + "\")", "head");
+        push("NightlyRepricingJob: nenhuma checagem de papel", "warn", 1);
+        w.time += 25; remote("updatePrice", 1, 1);
+        if (role !== "ADMIN") { w.bug = true; push("💥 aceito com papel " + role + ": CABO-02 agora custa 1 centavo", "bad", 1); }
+      }
+    } else {
+      const label = { find: "web: find(\"FONE-01\")", webPrice: "web: updatePrice(\"CABO-02\", 3990) como " + role, jobPrice: "job noturno: updatePrice(\"CABO-02\", 1) como " + role }[a];
+      push(label, "head");
+      viaProxies(a === "jobPrice" ? "job" : "web", a === "find" ? "find" : "updatePrice", a === "jobPrice" ? 1 : 3990);
+    }
+    render();
+  }
+
+  function renderChain() {
+    const c = $("chain");
+    c.replaceChildren();
+    const chip = (t, cls) => { const s = document.createElement("span"); s.className = "lnk " + (cls || ""); s.textContent = t; return s; };
+    const arrow = () => { const s = document.createElement("span"); s.className = "arrow"; s.textContent = "→"; return s; };
+    if (st.mode === "before") {
+      c.append(chip("WebController"), arrow(), chip("RemoteCatalog próprio", "real"), chip("·"), chip("NightlyRepricingJob"), arrow(), chip("RemoteCatalog próprio", "real"));
+      return;
+    }
+    c.append(chip("web, job, CLI"), arrow());
+    if (st.layers.timed) c.append(chip("$Proxy0 (timed)", "on"), arrow());
+    if (st.layers.protected) c.append(chip("ProtectedCatalog", "on"), arrow());
+    if (st.layers.lazy) c.append(chip("LazyCatalog", "on"), arrow());
+    c.append(chip("RemoteCatalog", "real"));
+  }
+
+  function render() {
+    renderChain();
+    $("sConn").textContent = w.connections;
+    $("sTime").textContent = w.time.toLocaleString("pt-BR") + " ms";
+    $("sCalls").textContent = w.calls;
+    $("sPrice").textContent = brl(w.price);
+    $("sPriceBox").className = "stat" + (w.price === 1 ? " bad" : "");
+    $("trace").replaceChildren(...w.trace.slice(-18));
+    $("modeName").textContent = st.mode === "before" ? "antes" : "depois";
+    document.querySelectorAll("[data-layer]").forEach(b => { b.disabled = st.mode === "before"; });
+    const v = $("verdict");
+    if (st.mode === "before") {
+      v.className = "verdict" + (w.bug ? " bad" : "");
+      v.textContent = w.bug
+        ? "O job noturno não copiou a checagem de papel e um VIEWER mudou o preço. E já são " + w.connections + " conexões abertas, uma por cliente."
+        : "Repare: " + w.connections + " conexões e " + w.time + " ms gastos antes de qualquer uso. Agora rode o job noturno como VIEWER.";
+    } else if (w.bug) {
+      v.className = "verdict bad";
+      v.textContent = "Sem ProtectedCatalog na cadeia, a regra de acesso sumiu para todos os clientes de uma vez. Ligue a camada de novo.";
+    } else {
+      v.className = "verdict ok";
+      const parts = [];
+      parts.push(st.layers.lazy ? (w.connected ? "Conexão aberta só no primeiro uso." : "Nenhuma conexão até alguém precisar do catálogo.") : "Sem LazyCatalog, a conexão é paga na montagem.");
+      if (st.layers.protected) parts.push(w.denied ? "Recusas de VIEWER: " + w.denied + ", sem tocar no real." : "Tente updatePrice como VIEWER, pela web ou pelo job.");
+      parts.push("Todos os clientes recebem o mesmo Catalog: " + w.connections + " conexão(ões) no total.");
+      v.textContent = parts.join(" ");
+    }
+  }
+
+  document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => {
+    st.mode = b.dataset.mode;
+    document.querySelectorAll("[data-mode]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    startup();
+  }));
+  document.querySelectorAll("[data-layer]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.layer;
+    st.layers[k] = !st.layers[k];
+    b.setAttribute("aria-pressed", st.layers[k]);
+    startup();
+  }));
+  document.querySelectorAll("[data-role]").forEach(b => b.addEventListener("click", () => {
+    st.role = b.dataset.role;
+    document.querySelectorAll("[data-role]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    render();
+  }));
+  document.querySelectorAll("[data-act]").forEach(b => b.addEventListener("click", () => {
+    if (b.dataset.act === "reset") startup(); else act(b.dataset.act);
+  }));
+
+  // ---------- autoinvocação ----------
+  const audit = [], selfLines = [];
+  const sl = (t, cls, d) => selfLines.push(line(t, cls, d));
+  function renderSelf() {
+    $("selfTrace").replaceChildren(...selfLines.slice(-16));
+    $("audit").replaceChildren(...audit.map(a => line(a, "ok", 0)));
+    $("auditCount").textContent = audit.length + " registro(s)";
+    const missed = selfLines.filter(l => l.dataset.missed).length;
+    const v = $("selfVerdict");
+    if (!selfLines.length) { v.className = "verdict"; v.textContent = "Chame place() e depois placeAll()."; }
+    else if (missed) { v.className = "verdict bad"; v.textContent = missed + " chamada(s) a place() não foram auditadas: this aponta para o objeto real, e o handler do proxy nunca as viu."; }
+    else { v.className = "verdict ok"; v.textContent = st.fix === "self" ? "Com self.place(), cada chamada interna volta pelo proxy e é auditada." : "Chamada de fora passa pelo proxy: auditada."; }
+  }
+  $("callPlace").addEventListener("click", () => {
+    sl("cliente → $Proxy0.place(\"PED-1\")", "head", 0);
+    sl("handler: OrderServiceImpl.place tem @Audited? sim", "ok", 1);
+    sl("[auditoria] place[PED-1]", "ok", 1);
+    sl("method.invoke(target) → OrderServiceImpl.place(\"PED-1\")", "", 1);
+    audit.push("[auditoria] place[PED-1]");
+    renderSelf();
+  });
+  $("callAll").addEventListener("click", () => {
+    sl("cliente → $Proxy0.placeAll([PED-2, PED-3])", "head", 0);
+    sl("handler: placeAll tem @Audited? não → só repassa", "mut", 1);
+    sl("OrderServiceImpl.placeAll(...)", "", 1);
+    ["PED-2", "PED-3"].forEach(id => {
+      if (st.fix === "self") {
+        sl("self.place(\"" + id + "\") → $Proxy0 → handler: @Audited? sim", "ok", 2);
+        sl("[auditoria] place[" + id + "]", "ok", 3);
+        audit.push("[auditoria] place[" + id + "]");
+      } else {
+        const li = line("this.place(\"" + id + "\") → objeto real direto, o handler não vê", "bad", 2);
+        li.dataset.missed = "1";
+        selfLines.push(li);
+      }
+    });
+    renderSelf();
+  });
+  $("callClear").addEventListener("click", () => { audit.length = 0; selfLines.length = 0; renderSelf(); });
+  document.querySelectorAll("[data-fix]").forEach(b => b.addEventListener("click", () => {
+    st.fix = b.dataset.fix;
+    document.querySelectorAll("[data-fix]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    renderSelf();
+  }));
+
+  startup();
+  renderSelf();
+})();
+</script>
+</html>

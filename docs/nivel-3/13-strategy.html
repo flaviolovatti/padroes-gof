@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Strategy</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="../assets/caderno.css">
+<style>
+/* Layout: família visual do caderno, acento teal para os patterns comportamentais (âmbar para os estruturais).
+   Ordem das seções em toda página: simulador → o problema (antes) → estrutura → fluxo → depois → Java moderno →
+   quando não usar → vizinhos → onde aparece → entrevista → rodando o exemplo. */
+:root {
+  --bg: #F1F5F5; --surface: #FFFFFF; --fg: #152424; --muted: #566A6A; --line: #D2DEDD;
+  --accent: #0E7C78; --accent-soft: #DDF0EE;
+  --ok: #1B8656; --ok-soft: #DDF1E6; --warn: #A86A00; --warn-soft: #F8EBCF; --bad: #C13838; --bad-soft: #F8E0E0;
+  --code-bg: #E8EFEE;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0D1615; --surface: #152120; --fg: #E2ECEB; --muted: #95AAA8; --line: #283A38;
+    --accent: #3CC6BF; --accent-soft: #123331; --ok: #3EC085; --ok-soft: #12301F;
+    --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #101B1A;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0D1615; --surface: #152120; --fg: #E2ECEB; --muted: #95AAA8; --line: #283A38;
+  --accent: #3CC6BF; --accent-soft: #123331; --ok: #3EC085; --ok-soft: #12301F;
+  --warn: #E8B04A; --warn-soft: #3A2C10; --bad: #F26B6B; --bad-soft: #3A1717; --code-bg: #101B1A;
+  color-scheme: dark;
+}
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <nav class="series" aria-label="Exemplos">
+    <a href="../index.html">índice</a>
+    <a href="../nivel-1/01-factory-method.html">01 Factory Method</a>
+    <a href="../nivel-1/02-abstract-factory.html">02 Abstract Factory</a>
+    <a href="../nivel-1/03-builder.html">03 Builder</a>
+    <a href="../nivel-1/04-prototype.html">04 Prototype</a>
+    <a href="../nivel-1/05-singleton.html">05 Singleton</a>
+    <a href="../nivel-2/06-adapter.html">06 Adapter</a>
+    <a href="../nivel-2/07-decorator.html">07 Decorator</a>
+    <a href="../nivel-2/08-proxy.html">08 Proxy</a>
+    <a href="../nivel-2/09-composite.html">09 Composite</a>
+    <a href="../nivel-2/10-facade.html">10 Facade</a>
+    <a href="../nivel-2/11-bridge.html">11 Bridge</a>
+    <a href="../nivel-2/12-flyweight.html">12 Flyweight</a>
+    <a href="13-strategy.html" aria-current="page">13 Strategy</a>
+    <a href="14-state.html">14 State</a>
+    <a href="15-command.html">15 Command</a>
+    <a href="16-template-method.html">16 Template Method</a>
+    <a href="17-chain-of-responsibility.html">17 Chain of Responsibility</a>
+    <a href="18-memento.html">18 Memento</a>
+    <a href="../nivel-4/19-observer.html">19 Observer</a>
+    <a href="../nivel-4/20-mediator.html">20 Mediator</a>
+    <a href="../nivel-4/21-iterator.html">21 Iterator</a>
+    <a href="../nivel-4/22-visitor.html">22 Visitor</a>
+    <a href="../nivel-4/23-interpreter.html">23 Interpreter</a>
+    <a href="../nivel-5/24-mvvm.html">24 MVP e MVVM</a>
+    <a href="../nivel-5/25-store-reducer.html">25 Store e reducer (Flux e Redux)</a>
+  </nav>
+  <span class="eyebrow">13 · Nível 3 · Decidir</span>
+  <h1>Strategy</h1>
+  <p class="lede">Uma família de algoritmos intercambiáveis atrás de uma mesma interface. Quem usa escolhe qual,
+    em tempo de execução, sem saber como cada um funciona. O exemplo é o cálculo de frete de uma loja:
+    PAC, SEDEX, motoboy, retirada e, quando o requisito chega, transportadora.</p>
+</header>
+
+<section aria-labelledby="sim-h">
+  <span class="eyebrow">Simulador</span>
+  <h2 id="sim-h">Escolha o pacote, as modalidades e a política</h2>
+  <p class="hint">As fórmulas são as mesmas do código Java. Troque a implementação para "antes" e ligue a transportadora para ver o bug do cenário 1 da demo.</p>
+  <div class="sim">
+    <div class="toolbar">
+      <div>
+        <span class="group-label">Implementação</span>
+        <div class="seg" role="group" aria-label="Implementação">
+          <button type="button" data-impl="before" aria-pressed="false">antes: switch</button>
+          <button type="button" data-impl="after" aria-pressed="true">depois: Strategy</button>
+        </div>
+      </div>
+      <div>
+        <span class="group-label">Política de escolha (também uma estratégia)</span>
+        <div class="seg" role="group" aria-label="Política">
+          <button type="button" data-policy="cheapest" aria-pressed="true">mais barato</button>
+          <button type="button" data-policy="fastest" aria-pressed="false">mais rápido</button>
+          <button type="button" data-policy="value" aria-pressed="false">custo-benefício</button>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="control"><label for="w">Peso <output id="wo"></output></label><input id="w" type="range" min="0.2" max="40" step="0.2" value="1.2"></div>
+      <div class="control"><label for="d">Distância <output id="do"></output></label><input id="d" type="range" min="1" max="3000" step="1" value="8"></div>
+      <div class="control"><label for="v">Valor declarado <output id="vo"></output></label><input id="v" type="range" min="10" max="5000" step="10" value="90"></div>
+    </div>
+    <div>
+      <span class="group-label">Modalidades registradas no Checkout</span>
+      <div class="checks" id="checks"></div>
+    </div>
+    <div class="board">
+      <div class="card">
+        <h3>Cotações <span id="polname"></span></h3>
+        <div style="overflow-x:auto">
+          <table class="quotes" aria-live="polite">
+            <thead><tr><th>Modalidade</th><th class="n">Custo</th><th class="n">Prazo</th><th>Observação</th></tr></thead>
+            <tbody id="qbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h3>O que mudou para ter transportadora <span id="implname"></span></h3>
+        <ul class="files" id="files"></ul>
+        <div class="verdict" id="verdict"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="before-h">
+  <span class="eyebrow">O problema</span>
+  <h2 id="before-h">Antes: um switch por pergunta</h2>
+  <p>Toda modalidade é um <code>case</code>. Como há duas perguntas (quanto custa e quanto demora), há dois <code>switch</code> mantidos à mão em paralelo.
+    Funciona com três modalidades. Com a quinta, alguém esquece um dos dois.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">strategy/before/ShippingCalculator.java</span>
+<pre><span class="k">public long</span> cost(String method, Parcel p) {
+  <span class="k">switch</span> (method) {
+    <span class="k">case</span> "PAC":   <span class="k">return</span> round(1500 + 250*kg + 2*km);
+    <span class="k">case</span> "SEDEX": <span class="k">return</span> round(2500 + 400*kg + 5*km);
+    <span class="k">case</span> "MOTOBOY":
+      <span class="k">if</span> (km > 15 || kg > 8) <span class="k">throw</span> ...;  <span class="c">// elegibilidade</span>
+      <span class="k">return</span> 1200 + 150*km;                <span class="c">// misturada</span>
+    <span class="k">case</span> "RETIRADA": <span class="k">return</span> 0;
+<span class="hl">    <span class="k">case</span> "TRANSPORTADORA": ...   <span class="c">// requisito novo</span></span>
+    <span class="k">default</span>: <span class="k">throw new</span> IllegalArgumentException(...);
+  }
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">mesmo arquivo, outro método</span>
+<pre><span class="k">public int</span> days(String method, Parcel p) {
+  <span class="k">switch</span> (method) {
+    <span class="k">case</span> "PAC":      <span class="k">return</span> 5 + km / 300;
+    <span class="k">case</span> "SEDEX":    <span class="k">return</span> 1 + km / 600;
+    <span class="k">case</span> "MOTOBOY":  <span class="k">return</span> 0;
+    <span class="k">case</span> "RETIRADA": <span class="k">return</span> 1;
+<span class="bad">    <span class="c">// TRANSPORTADORA? esqueceram. Compila.</span></span>
+    <span class="k">default</span>: <span class="k">throw new</span> IllegalArgumentException(...);
+  }
+}</pre>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note bad"><h3>Erro em runtime, não em compilação</h3><p>O <code>switch</code> sobre <code>String</code> aceita qualquer valor. O compilador não sabe que "TRANSPORTADORA" precisava de prazo. O cliente descobre no checkout.</p></div>
+    <div class="note bad"><h3>Toda mudança mexe no arquivo de todo mundo</h3><p>O time de logística e o de marketplace editam a mesma classe. Conflito de merge, revisão difícil, testes que carregam todas as modalidades para testar uma.</p></div>
+    <div class="note bad"><h3>Elegibilidade por exceção</h3><p>Para mostrar "motoboy indisponível", a tela chama <code>cost()</code> e captura exceção. Pergunta e cálculo ficaram presos no mesmo <code>case</code>.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="struct-h">
+  <span class="eyebrow">Estrutura</span>
+  <h2 id="struct-h">Contexto, interface e estratégias concretas</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 360" role="img" aria-labelledby="struct-t">
+        <title id="struct-t">Diagrama de classes: Checkout depende da interface ShippingStrategy, implementada por Pac, Sedex, Motoboy, Pickup e Carrier</title>
+        <defs>
+          <marker id="tri" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M1 1 L11 6 L1 11 Z" class="mk-hollow"/></marker>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker>
+        </defs>
+        <!-- Contexto -->
+        <rect x="20" y="40" width="230" height="118" rx="8" class="box"/>
+        <text x="135" y="62" text-anchor="middle" class="t-stereo">contexto</text>
+        <text x="135" y="80" text-anchor="middle" class="t-title">Checkout</text>
+        <line x1="20" y1="90" x2="250" y2="90" class="divider"/>
+        <text x="32" y="110" class="t-mono">- strategies: List&lt;…&gt;</text>
+        <text x="32" y="130" class="t-mono">+ quotes(p): List&lt;Quote&gt;</text>
+        <text x="32" y="148" class="t-mono">+ best(p, Comparator)</text>
+        <!-- Interface -->
+        <rect x="340" y="30" width="260" height="138" rx="8" class="box-accent"/>
+        <text x="470" y="52" text-anchor="middle" class="t-stereo">«interface»</text>
+        <text x="470" y="70" text-anchor="middle" class="t-title">ShippingStrategy</text>
+        <line x1="340" y1="80" x2="600" y2="80" class="divider"/>
+        <text x="352" y="100" class="t-mono">+ id(): String</text>
+        <text x="352" y="118" class="t-mono">+ cost(p): long</text>
+        <text x="352" y="136" class="t-mono">+ days(p): int</text>
+        <text x="352" y="154" class="t-mono">+ supports(p) = true</text>
+        <path d="M250 100 H338" class="edge" marker-end="url(#arr)"/>
+        <text x="294" y="92" text-anchor="middle" class="t-small">usa *</text>
+        <!-- Concretas -->
+        <g>
+          <rect x="40" y="260" width="130" height="56" rx="8" class="box"/><text x="105" y="284" text-anchor="middle" class="t-title">Pac</text><text x="105" y="303" text-anchor="middle" class="t-small">sem estado</text>
+          <rect x="195" y="260" width="130" height="56" rx="8" class="box"/><text x="260" y="284" text-anchor="middle" class="t-title">Sedex</text><text x="260" y="303" text-anchor="middle" class="t-small">desconto de contrato</text>
+          <rect x="350" y="260" width="130" height="56" rx="8" class="box"/><text x="415" y="284" text-anchor="middle" class="t-title">Motoboy</text><text x="415" y="303" text-anchor="middle" class="t-small">supports(): ≤ 15 km</text>
+          <rect x="505" y="260" width="130" height="56" rx="8" class="box"/><text x="570" y="284" text-anchor="middle" class="t-title">Pickup</text><text x="570" y="303" text-anchor="middle" class="t-small">custo zero</text>
+          <rect x="660" y="260" width="150" height="56" rx="8" class="box-ok"/><text x="735" y="284" text-anchor="middle" class="t-title">Carrier</text><text x="735" y="303" text-anchor="middle" class="t-ok">arquivo novo</text>
+        </g>
+        <path d="M105 260 V220 H470" class="edge"/>
+        <path d="M260 260 V220" class="edge"/>
+        <path d="M415 260 V220" class="edge"/>
+        <path d="M570 260 V220" class="edge"/>
+        <path d="M735 260 V220 H470" class="edge"/>
+        <path d="M470 220 V170" class="edge" marker-end="url(#tri)"/>
+        <text x="652" y="80" class="t-small">O Checkout só conhece</text>
+        <text x="652" y="96" class="t-small">esta caixa. Uma estratégia</text>
+        <text x="652" y="112" class="t-small">nova não muda nada à</text>
+        <text x="652" y="128" class="t-small">esquerda da seta.</text>
+        <text x="470" y="345" text-anchor="middle" class="t-small">Seta com triângulo vazio = implementa. Seta cheia = depende de.</text>
+      </svg>
+    </div>
+    <figcaption>As três peças do pattern: o <b>contexto</b> (<code>Checkout</code>) guarda e usa estratégias, a <b>interface</b> define o contrato, as <b>estratégias concretas</b> implementam. A dependência aponta para a abstração.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="flow-h">
+  <span class="eyebrow">Fluxo</span>
+  <h2 id="flow-h">O que acontece numa cotação</h2>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 330" role="img" aria-labelledby="flow-t">
+        <title id="flow-t">Sequência: a tela chama Checkout.quotes, que para cada estratégia pergunta supports, cost e days, e depois aplica o Comparator</title>
+        <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 Z" class="mk"/></marker></defs>
+        <rect x="30" y="16" width="120" height="34" rx="6" class="box"/><text x="90" y="38" text-anchor="middle" class="t-title">Tela</text>
+        <rect x="230" y="16" width="140" height="34" rx="6" class="box"/><text x="300" y="38" text-anchor="middle" class="t-title">Checkout</text>
+        <rect x="460" y="16" width="160" height="34" rx="6" class="box-accent"/><text x="540" y="38" text-anchor="middle" class="t-title">cada strategy</text>
+        <rect x="710" y="16" width="160" height="34" rx="6" class="box"/><text x="790" y="38" text-anchor="middle" class="t-title">Comparator</text>
+        <line x1="90" y1="50" x2="90" y2="315" class="life"/><line x1="300" y1="50" x2="300" y2="315" class="life"/>
+        <line x1="540" y1="50" x2="540" y2="315" class="life"/><line x1="790" y1="50" x2="790" y2="315" class="life"/>
+        <rect x="294" y="70" width="12" height="220" class="act"/>
+        <path d="M90 76 H292" class="edge" marker-end="url(#a2)"/><text x="190" y="70" text-anchor="middle" class="t-mono">best(p, CHEAPEST)</text>
+        <rect x="430" y="92" width="440" height="150" rx="6" fill="none" stroke="var(--line)" stroke-width="1.2"/>
+        <text x="440" y="108" class="t-accent">LOOP para cada estratégia</text>
+        <path d="M306 126 H532" class="edge" marker-end="url(#a2)"/><text x="420" y="120" text-anchor="middle" class="t-mono">supports(p)</text>
+        <path d="M532 146 H308" class="edge-dash" marker-end="url(#a2)"/><text x="420" y="140" text-anchor="middle" class="t-small">false → pula</text>
+        <path d="M306 176 H532" class="edge" marker-end="url(#a2)"/><text x="420" y="170" text-anchor="middle" class="t-mono">cost(p), days(p)</text>
+        <path d="M532 196 H308" class="edge-dash" marker-end="url(#a2)"/><text x="420" y="190" text-anchor="middle" class="t-small">Quote(id, cents, days)</text>
+        <text x="560" y="230" class="t-small">a ordem e quais existem: decidido por quem montou a lista</text>
+        <path d="M306 260 H782" class="edge" marker-end="url(#a2)"/><text x="545" y="254" text-anchor="middle" class="t-mono">min(quotes, policy)</text>
+        <path d="M292 290 H98" class="edge-dash" marker-end="url(#a2)"/><text x="190" y="284" text-anchor="middle" class="t-small">Quote vencedora</text>
+      </svg>
+    </div>
+    <figcaption>Duas estratégias em ação: as de frete (o que cada modalidade cobra) e a de escolha (qual cotação vence). O <code>Checkout</code> não tem nenhum <code>if</code> sobre modalidade nem sobre política.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="after-h">
+  <span class="eyebrow">Depois</span>
+  <h2 id="after-h">Uma classe por modalidade</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">strategy/after/ShippingStrategy.java</span>
+<pre><span class="k">public interface</span> ShippingStrategy {
+  String id();
+  <span class="k">long</span> cost(Parcel p);
+  <span class="k">int</span>  days(Parcel p);
+  <span class="k">default boolean</span> supports(Parcel p) { <span class="k">return true</span>; }
+}</pre>
+      <span class="file-tag">strategy/after/Carrier.java — o requisito novo</span>
+<pre><span class="k">public final class</span> Carrier <span class="k">implements</span> ShippingStrategy {
+  <span class="k">public</span> String id() { <span class="k">return</span> "TRANSPORTADORA"; }
+  <span class="k">public boolean</span> supports(Parcel p) { <span class="k">return</span> p.weightKg() >= 10; }
+  <span class="k">public long</span> cost(Parcel p) { ... }
+<span class="hl">  <span class="k">public int</span> days(Parcel p) { ... }  <span class="c">// sem isto, não compila</span></span>
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">strategy/after/Checkout.java</span>
+<pre><span class="k">public</span> List&lt;Quote&gt; quotes(Parcel p) {
+  <span class="k">return</span> strategies.stream()
+      .filter(s -> s.supports(p))
+      .map(s -> <span class="k">new</span> Quote(s.id(), s.cost(p), s.days(p)))
+      .toList();
+}
+
+<span class="hl"><span class="k">public</span> Optional&lt;Quote&gt; best(Parcel p, Comparator&lt;Quote&gt; policy) {</span>
+  <span class="k">return</span> quotes(p).stream().min(policy);
+}
+
+<span class="k">static final</span> Comparator&lt;Quote&gt; CHEAPEST =
+    comparingLong(Quote::cents).thenComparingInt(Quote::days);
+<span class="k">static final</span> Comparator&lt;Quote&gt; BEST_VALUE =
+    comparingLong(q -> q.cents() + 500L * q.days());</pre>
+    </div>
+  </div>
+  <p>Quem monta a lista decide quais modalidades existem: um <code>main</code>, uma fábrica, ou o Spring injetando
+    <code>List&lt;ShippingStrategy&gt;</code> com todos os beans que implementam a interface. O <code>Checkout</code> é fechado para modificação
+    e aberto para extensão: é o princípio open/closed na sua forma mais concreta.</p>
+</section>
+
+<section aria-labelledby="modern-h">
+  <span class="eyebrow">Java moderno</span>
+  <h2 id="modern-h">Quando a estratégia é só uma função</h2>
+  <p>Desde o Java 8, uma estratégia de um método é uma lambda. O pacote <code>modern</code> troca a hierarquia por um record com três funções.
+    O "frete grátis acima de R$ 100" vira uma função que embrulha outra, sem classe nova.</p>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">strategy/modern/Shipping.java</span>
+<pre><span class="k">public record</span> Shipping(String id,
+                       ToLongFunction&lt;Parcel&gt; cost,
+                       ToIntFunction&lt;Parcel&gt; days,
+                       Predicate&lt;Parcel&gt; supports) {
+
+  <span class="k">public</span> Shipping freeAbove(<span class="k">long</span> threshold) {
+    <span class="k">return new</span> Shipping(id + " (grátis)",
+        p -> p.declaredCents() >= threshold ? 0
+                                            : cost.applyAsLong(p),
+        days, supports);
+  }
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">e o uso</span>
+<pre>List.of(
+  Shipping.of("PAC",
+      p -> round(1500 + 250*p.weightKg() + 2*p.distanceKm()),
+      p -> 5 + p.distanceKm() / 300),
+  <span class="k">new</span> Shipping("MOTOBOY",
+      p -> 1200 + 150L * p.distanceKm(),
+      p -> 0,
+      p -> p.distanceKm() <= 15 && p.weightKg() <= 8)
+);</pre>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Use</th><th>Quando</th><th>Custo</th></tr></thead>
+      <tbody>
+        <tr><td>Classe (after)</td><td>Estratégia com dependências (cliente HTTP da transportadora), estado (desconto de contrato), lógica longa, ou que precisa de teste próprio.</td><td>Um arquivo por estratégia.</td></tr>
+        <tr><td>Lambda / record (modern)</td><td>Regras de uma linha, montadas por configuração ou combinadas em tempo de execução.</td><td>Stack trace com <code>lambda$static$3</code>; lógica espalhada em literais.</td></tr>
+        <tr><td>Enum com corpo por constante</td><td>Conjunto fechado e pequeno, que só muda junto com o código (ex.: modos de arredondamento).</td><td>Adicionar exige editar o enum, de novo.</td></tr>
+        <tr><td><code>if</code> simples</td><td>Dois casos, sem perspectiva de um terceiro.</td><td>Nenhum. Não aplique pattern antes de precisar.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="when-h">
+  <span class="eyebrow">Trade-offs</span>
+  <h2 id="when-h">Quando não usar, e os erros comuns</h2>
+  <div class="notes">
+    <div class="note warn"><h3>Estratégia que vaza o contexto</h3><p>Se a interface começa a receber o <code>Checkout</code> inteiro "porque uma das estratégias precisa", o acoplamento voltou. Passe só os dados de entrada (aqui, o <code>Parcel</code>).</p></div>
+    <div class="note warn"><h3>Quem escolhe a estratégia?</h3><p>Strategy tira o <code>switch</code> do cálculo, mas alguém ainda decide qual usar. Se essa escolha virou um <code>switch</code> em outro lugar, você só moveu o problema. Use um mapa por id, uma fábrica, ou deixe o usuário escolher.</p></div>
+    <div class="note warn"><h3>Interface larga demais</h3><p>Se metade das estratégias implementa métodos com <code>throw new UnsupportedOperationException()</code>, a interface tem perguntas que não são de todas. Separe ou use <code>default</code>.</p></div>
+    <div class="note ok"><h3>Sinal de que vale a pena</h3><p>O mesmo <code>switch</code> sobre "tipo" aparece em mais de um método, ou cada caso novo é pedido por um time diferente.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="near-h">
+  <span class="eyebrow">Vizinhos</span>
+  <h2 id="near-h">Strategy, State e Template Method parecem iguais. Não são.</h2>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Pattern</th><th>Quem troca o comportamento</th><th>As variações se conhecem?</th><th>Mecanismo</th></tr></thead>
+      <tbody>
+        <tr class="us"><td>Strategy</td><td>O cliente, de fora, ao montar o contexto.</td><td>Não. PAC não sabe que SEDEX existe.</td><td>Composição: o contexto guarda uma interface.</td></tr>
+        <tr><td><a href="14-state.html">State</a></td><td>O próprio objeto, ao mudar de estado.</td><td>Sim. Cada estado decide o próximo.</td><td>Composição, com a referência trocada por dentro.</td></tr>
+        <tr><td>Template Method</td><td>A subclasse, em tempo de compilação.</td><td>Não.</td><td>Herança: a base fixa o esqueleto e chama ganchos abstratos.</td></tr>
+        <tr><td><a href="15-command.html">Command</a></td><td>—</td><td>—</td><td>Também é um objeto com um método, mas representa uma <em>ação a executar</em> (com undo, fila, log), não um <em>jeito de calcular</em>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="mkt-h">
+  <span class="eyebrow">Mercado</span>
+  <h2 id="mkt-h">Como o mercado usa</h2>
+  <p>Strategy raramente aparece com esse nome em produção. Aparece como "a classe que você passa na configuração": um nome de classe numa propriedade, um bean escolhido por perfil, um prefixo gravado junto do dado. O padrão é o mesmo do exemplo; o que muda é <em>quem escolhe</em> e <em>quando</em>.</p>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Onde</th><th>Estratégia</th><th>Contexto</th></tr></thead>
+      <tbody>
+        <tr><td>JDK</td><td><code>Comparator</code></td><td><code>List.sort</code>, <code>TreeMap</code>, <code>Stream.sorted</code></td></tr>
+        <tr><td>JDK</td><td><code>RejectedExecutionHandler</code></td><td><code>ThreadPoolExecutor</code> (abort, caller-runs, discard)</td></tr>
+        <tr><td>JDK</td><td><code>RoundingMode</code> (enum)</td><td><code>BigDecimal.setScale</code></td></tr>
+        <tr><td>Spring</td><td><code>PasswordEncoder</code>, <code>ResourceLoader</code>, <code>TaskExecutor</code></td><td>Escolha por bean e perfil</td></tr>
+        <tr><td>Spring</td><td>Injeção de <code>List&lt;Interface&gt;</code> ou <code>Map&lt;String, Interface&gt;</code></td><td>O registro de estratégias pronto, com o nome do bean como chave</td></tr>
+        <tr><td>Resilience</td><td>Algoritmos de load balancing, backoff, eviction de cache</td><td><a href="https://flaviolovatti.github.io/system-design-learning/traffic/05-load-balancer.html">Load balancer (system-design-learning, 05)</a>, <a href="https://flaviolovatti.github.io/system-design-learning/resilience/08-retry-backoff.html">Retry com backoff (system-design-learning, 08)</a> e <a href="https://flaviolovatti.github.io/system-design-learning/caching/09-lru-cache.html">Cache LRU (system-design-learning, 09)</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="cases">
+    <div class="case"><span class="who">Spring Security · DelegatingPasswordEncoder</span><h3>A estratégia gravada junto do dado</h3>
+      <p><b>Problema:</b> trocar o algoritmo de hash de senha (MD5 → bcrypt → argon2) sem obrigar milhões de usuários a redefinir a senha no mesmo dia.</p>
+      <p><b>Escolha:</b> cada hash é gravado com o id da estratégia como prefixo (<code>{bcrypt}$2a$10$...</code>). Um mapa <code>id → PasswordEncoder</code> escolhe quem confere; senhas novas usam o encoder padrão.</p>
+      <p><b>Por quê:</b> é o mapa por <code>id()</code> do exemplo, mas a chave vem do dado, não da tela. Hashes antigos e novos convivem, e o <code>upgradeEncoding</code> permite regravar no próximo login.</p>
+      <p><b>Trade-off:</b> hash legado sem prefixo não tem estratégia: sem <code>setDefaultPasswordEncoderForMatches</code>, o login falha com "no PasswordEncoder mapped for the id null".</p></div>
+    <div class="case"><span class="who">JDK · ThreadPoolExecutor</span><h3>A política para quando a fila enche</h3>
+      <p><b>Problema:</b> o pool está cheio e a fila também. Recusar, descartar ou fazer quem pediu trabalhar?</p>
+      <p><b>Escolha:</b> o executor recebe um <code>RejectedExecutionHandler</code>: <code>AbortPolicy</code> (padrão, lança exceção), <code>CallerRunsPolicy</code>, <code>DiscardPolicy</code>, <code>DiscardOldestPolicy</code>, ou uma sua.</p>
+      <p><b>Por quê:</b> o algoritmo de fila e threads é um só; a decisão de sobrecarga muda por caso de uso. É Strategy no sentido do livro: o contexto fixo, a variação injetada.</p>
+      <p><b>Trade-off:</b> <code>CallerRunsPolicy</code> dá backpressure de graça, mas bloqueia a thread que chamou, que às vezes é a thread de I/O do servidor. Veja o <a href="https://flaviolovatti.github.io/design-pattern-learning/concurrency/44-producer-consumer.html">Producer-Consumer (design-pattern-learning, 44)</a> (Producer-Consumer).</p></div>
+    <div class="case"><span class="who">Apache Kafka · assignors e partitioner</span><h3>Estratégia por nome de classe</h3>
+      <p><b>Problema:</b> como dividir partições entre consumidores, e em qual partição gravar cada mensagem, sem que o cliente precise mudar de versão para cada nova ideia.</p>
+      <p><b>Escolha:</b> <code>partition.assignment.strategy</code> e <code>partitioner.class</code> recebem nomes de classes que implementam interfaces públicas (<code>ConsumerPartitionAssignor</code>, <code>Partitioner</code>).</p>
+      <p><b>Por quê:</b> a biblioteca fica fechada e a política fica aberta, inclusive para implementações de fora (OCP, <a href="https://flaviolovatti.github.io/design-pattern-learning/principles/34-ocp.html">Open/Closed (OCP) (design-pattern-learning, 34)</a>).</p>
+      <p><b>Trade-off:</b> trocar a estratégia não é só configuração. Mudar o partitioner muda qual chave vai para qual partição e quebra a ordem por chave; mudar o assignor para o cooperativo exige um rolling restart em duas etapas.</p></div>
+    <div class="case"><span class="who">Jackson e Hibernate · naming strategies</span><h3>Uma estratégia global, e o custo de trocá-la</h3>
+      <p><b>Problema:</b> o JSON usa <code>snake_case</code>, o Java usa <code>camelCase</code>; as colunas do banco seguem um terceiro padrão.</p>
+      <p><b>Escolha:</b> <code>PropertyNamingStrategy</code> no Jackson e <code>PhysicalNamingStrategy</code> no Hibernate traduzem nomes em um único ponto, configurável por propriedade.</p>
+      <p><b>Por quê:</b> a regra de nomes é um algoritmo trocável, e ninguém quer anotar cada campo.</p>
+      <p><b>Trade-off:</b> por ser global, trocar a estratégia muda o contrato de todas as APIs ou o mapeamento de todas as tabelas de uma vez. Para uma classe só, prefira <code>@JsonNaming</code> ou <code>@Column</code>.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="cfg-h">
+  <span class="eyebrow">Ferramentas</span>
+  <h2 id="cfg-h">Tecnologias e configurações que importam</h2>
+  <p>As configurações abaixo escolhem uma estratégia por nome, por bean ou por propriedade. Os valores padrão estão indicados só onde são estáveis e bem documentados; versões mudam, então confira a documentação da versão que você usa.</p>
+  <p class="hint">No celular, a tabela rola para o lado dentro do quadro.</p>
+  <div class="table-wrap"><table class="t cfg">
+    <thead><tr><th>ferramenta</th><th>parâmetro</th><th>efeito</th><th>padrão</th><th>armadilha comum</th></tr></thead>
+    <tbody>
+      <tr><td>Spring</td><td class="param"><code>Map&lt;String, ShippingStrategy&gt;</code> injetado</td><td>o registro do exemplo, pronto: uma entrada por bean, com o nome do bean como chave</td><td>—</td><td>a chave é o nome do bean (<code>sedex</code>), não o <code>id()</code>; renomear a classe muda a chave. Monte o mapa pelo <code>id()</code> no construtor</td></tr>
+      <tr><td>Spring</td><td class="param"><code>List&lt;ShippingStrategy&gt;</code> + <code>@Order</code></td><td>todas as estratégias, na ordem de <code>@Order</code> ou <code>Ordered</code></td><td>sem <code>@Order</code>, ordem de registro</td><td>contar com a ordem sem declará-la; ela muda quando um pacote novo entra no component scan</td></tr>
+      <tr><td>Spring</td><td class="param"><code>@Primary</code> · <code>@Qualifier("sedex")</code></td><td>qual estratégia entra quando o ponto de injeção pede só uma</td><td>—</td><td>sem nenhum dos dois, duas implementações dão <code>NoUniqueBeanDefinitionException</code> na subida</td></tr>
+      <tr><td>Spring Boot</td><td class="param"><code>@ConditionalOnProperty(name = "shipping.carrier.enabled", havingValue = "true")</code></td><td>liga ou desliga uma estratégia por configuração</td><td>—</td><td>a decisão é tomada na subida; para ligar sem restart é preciso feature flag consultada em runtime</td></tr>
+      <tr><td>Spring Security</td><td class="param"><code>PasswordEncoderFactories.createDelegatingPasswordEncoder()</code></td><td>mapa <code>id → encoder</code>; o id é o prefixo <code>{...}</code> do hash</td><td>grava com <code>{bcrypt}</code></td><td>hashes antigos sem prefixo; configure <code>setDefaultPasswordEncoderForMatches</code> para eles</td></tr>
+      <tr><td>JDK</td><td class="param"><code>ThreadPoolExecutor</code> · <code>RejectedExecutionHandler</code></td><td>o que fazer quando pool e fila estão cheios</td><td><code>AbortPolicy</code></td><td><code>DiscardPolicy</code> perde tarefa em silêncio; ninguém percebe até faltar um e-mail</td></tr>
+      <tr><td>JDK</td><td class="param"><code>Comparator.comparing(...).thenComparing(...)</code></td><td>a política de escolha do cenário 3, composta</td><td>—</td><td>comparar com <code>a - b</code> estoura com valores grandes; e um comparator inconsistente com <code>equals</code> num <code>TreeSet</code> descarta elementos "iguais"</td></tr>
+      <tr><td>Jackson</td><td class="param"><code>spring.jackson.property-naming-strategy</code> · <code>PropertyNamingStrategies.SNAKE_CASE</code></td><td>nomes dos campos no JSON</td><td>nomes do Java</td><td>mudar globalmente quebra todos os clientes da API; <code>PropertyNamingStrategy.SNAKE_CASE</code> (sem o "s") é a constante antiga, depreciada</td></tr>
+      <tr><td>Hibernate / Spring Boot</td><td class="param"><code>spring.jpa.hibernate.naming.physical-strategy</code></td><td>como nomes de classe e campo viram tabela e coluna</td><td><code>CamelCaseToUnderscoresNamingStrategy</code> (Boot 3)</td><td>trocar a estratégia num sistema em produção faz o Hibernate procurar tabelas que não existem</td></tr>
+      <tr><td>Kafka</td><td class="param"><code>partition.assignment.strategy</code></td><td>como as partições se dividem entre consumidores do grupo</td><td><code>RangeAssignor</code>, <code>CooperativeStickyAssignor</code></td><td>migrar para o cooperativo de uma vez: todos os membros precisam suportar o protocolo antes de ele virar o único</td></tr>
+      <tr><td>Kafka</td><td class="param"><code>partitioner.class</code></td><td>em qual partição cada mensagem cai</td><td>particionamento embutido (hash da chave)</td><td>partitioner customizado que muda o destino de uma chave quebra a ordem por chave</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="spring-h">
+  <span class="eyebrow">Onde aparece</span>
+  <h2 id="spring-h">Strategy no Spring, na prática</h2>
+  <div class="split">
+    <div class="codecol">
+      <span class="file-tag">ShippingQuotes.java · registro pelo id()</span>
+<pre><span class="k">@Service</span>
+<span class="k">class</span> ShippingQuotes {
+  <span class="k">private final</span> Map&lt;String, ShippingStrategy&gt; byId;
+
+  <span class="c">// o Spring injeta todas as implementações</span>
+  ShippingQuotes(List&lt;ShippingStrategy&gt; all) {
+<span class="hl">    byId = all.stream().collect(</span>
+<span class="hl">        toUnmodifiableMap(ShippingStrategy::id, s -&gt; s));</span>
+  }
+
+  ShippingStrategy get(String id) {
+    <span class="k">var</span> s = byId.get(id);
+    <span class="k">if</span> (s == <span class="k">null</span>) <span class="k">throw new</span> UnknownShipping(id);
+    <span class="k">return</span> s;
+  }
+}</pre>
+    </div>
+    <div class="codecol">
+      <span class="file-tag">Sedex.java · uma estratégia que liga e desliga</span>
+<pre><span class="k">@Component</span>
+<span class="k">@Order</span>(20)
+<span class="hl"><span class="k">@ConditionalOnProperty</span>(name = <span class="c">"shipping.sedex.enabled"</span>,</span>
+<span class="hl">    havingValue = <span class="c">"true"</span>, matchIfMissing = <span class="k">true</span>)</span>
+<span class="k">class</span> Sedex <span class="k">implements</span> ShippingStrategy {
+  <span class="k">public</span> String id() { <span class="k">return</span> <span class="c">"sedex"</span>; }
+  ...
+}</pre>
+      <p class="hint"><code>toUnmodifiableMap</code> lança exceção na subida se duas estratégias tiverem o mesmo <code>id()</code>: o erro aparece no deploy, não na primeira cotação.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="prod-h">
+  <span class="eyebrow">Operação</span>
+  <h2 id="prod-h">Em produção</h2>
+  <div class="notes">
+    <div class="note"><h3>Registre qual estratégia decidiu</h3><p>Guarde o <code>id()</code> da estratégia junto do resultado (no pedido, no log, no span). Quando o cliente reclamar do frete, a primeira pergunta é "qual regra calculou isso?".</p></div>
+    <div class="note"><h3>Versione quando o resultado vira contrato</h3><p>Uma cotação aceita precisa ser reproduzível depois que a tabela de preços mudou. Grave <code>sedex-v3</code>, não <code>sedex</code>, ou o valor calculado, e não recalcule pedidos antigos com a estratégia de hoje.</p></div>
+    <div class="note"><h3>Sem estado, ou uma por requisição</h3><p>Beans do Spring são singletons: uma estratégia com campo mutável vira condição de corrida entre requisições. Mantenha-as sem estado, e passe tudo pelo parâmetro (o <code>Parcel</code>).</p></div>
+    <div class="note"><h3>Nenhuma estratégia atende: e agora?</h3><p>Defina o caso vazio de propósito: erro claro para o cliente, ou uma estratégia padrão explícita. Uma lista vazia que vira "frete R$ 0,00" é o bug mais caro deste pattern.</p></div>
+    <div class="note"><h3>Métrica por estratégia</h3><p>Estratégias que chamam fora (a API da transportadora) têm latência e erro próprios. Meça com o <code>id()</code> como tag, e proteja cada uma com timeout: uma transportadora lenta não pode atrasar a cotação das outras.</p></div>
+    <div class="note"><h3>Ligar sem deploy é outro problema</h3><p><code>@ConditionalOnProperty</code> decide na subida. Para ativar uma modalidade às 18h da Black Friday, a seleção precisa consultar uma feature flag a cada chamada, como no <a href="https://flaviolovatti.github.io/system-design-learning/resilience/57-progressive-delivery.html">Canary, feature flags e deploy progressivo (system-design-learning, 57)</a>.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="iv-h">
+  <span class="eyebrow">Entrevista</span>
+  <h2 id="iv-h">Perguntas que aparecem em entrevista</h2>
+  <div>
+    <h3 class="iv-group">Básicas</h3>
+    <details><summary>Qual a diferença entre Strategy e State?</summary><p>Estrutura quase igual, intenção diferente. Em Strategy quem escolhe é o cliente e as estratégias não se conhecem. Em State quem troca é o próprio objeto, e cada estado sabe para qual ir. Teste prático: se a implementação troca sozinha depois de uma chamada, é State.</p></details>
+    <details><summary>Strategy não é só polimorfismo?</summary><p>É polimorfismo aplicado a uma parte do comportamento, por composição. A diferença está em <em>onde</em> fica a variação: no polimorfismo por herança, o <code>Checkout</code> teria subclasses (<code>PacCheckout</code>). Com Strategy, o <code>Checkout</code> é um só e recebe a variação. Isso permite trocar em runtime e combinar várias estratégias independentes (frete e política de escolha) sem explosão de subclasses.</p></details>
+    <details><summary>Lambda ou classe?</summary><p>Lambda para regra curta e sem estado. Classe quando tem dependência, configuração, mais de umas poucas linhas ou precisa de teste próprio. O critério é legibilidade no stack trace e no code review, não performance.</p></details>
+    <details><summary>Dê um exemplo de Strategy no JDK.</summary><p><code>Comparator</code> em <code>List.sort</code>: o algoritmo de ordenação é fixo, a regra de comparação é injetada. Outros: <code>RejectedExecutionHandler</code> no <code>ThreadPoolExecutor</code> e <code>RoundingMode</code> no <code>BigDecimal</code>.</p></details>
+
+    <h3 class="iv-group">Aprofundamento</h3>
+    <details><summary>Como você escolheria a estratégia sem cair num switch?</summary><p>Um <code>Map&lt;String, ShippingStrategy&gt;</code> montado na inicialização (ou injetado pelo Spring), indexado por <code>id()</code>. Ou nem escolher: aplicar todas que dizem <code>supports()</code> e deixar uma segunda estratégia (o <code>Comparator</code>) decidir.</p></details>
+    <details><summary>Como testar?</summary><p>Cada estratégia isolada, com entradas e saídas (são quase funções puras). O contexto com estratégias falsas (<code>s -> 42</code>), verificando só a orquestração: filtragem por <code>supports</code> e aplicação da política.</p></details>
+    <details><summary>Enum com método abstrato serve como Strategy?</summary><p>Serve quando o conjunto é fechado e pequeno: <code>RoundingMode</code> é isso. O custo é que uma modalidade nova exige editar o enum, e nenhuma estratégia pode ter dependência injetada. Se a lista cresce por pedido de times diferentes, ou vem de fora (plugin, configuração), use interface.</p></details>
+    <details><summary>A estratégia pode ter estado?</summary><p>Pode, mas então ela deixa de ser compartilhável. Um contador ou um cache dentro de um bean singleton é acessado por todas as requisições ao mesmo tempo. Ou a estratégia é sem estado, ou cada uso cria a sua (via fábrica), ou o estado é thread-safe e isso está documentado.</p></details>
+
+    <h3 class="iv-group">Follow-ups do entrevistador</h3>
+    <details><summary>O marketing quer ligar a "entrega em 2 horas" às 18h da Black Friday, sem deploy. Como?</summary>
+      <p>A estratégia já está implantada; o que muda é a seleção. Consulte uma feature flag a cada cotação (no <code>supports()</code> ou no registro) em vez de decidir na subida com <code>@ConditionalOnProperty</code>.</p>
+      <p class="fu"><b>Follow-up:</b> "E se ela começar a dar erro?" A mesma flag desliga. Por isso a estratégia nova precisa ser isolada: timeout próprio e, se falhar, as outras modalidades continuam saindo.</p>
+      <p class="pit"><b>Erro comum:</b> ler a flag uma vez no construtor da estratégia, que é um singleton, e achar que mudar o painel tem efeito.</p></details>
+    <details><summary>Duas estratégias precisam do mesmo dado caro (CEP → região, numa API externa). Onde fica essa chamada?</summary>
+      <p>Fora das estratégias. O contexto (ou um passo antes dele) resolve a região uma vez e passa no <code>Parcel</code>. Cada estratégia recebe o dado pronto e continua sendo quase uma função pura.</p>
+      <p class="fu"><b>Follow-up:</b> "E se só uma estratégia precisar?" Então ela recebe o serviço pela injeção, com cache. A interface da estratégia não deve crescer por causa de um caso.</p>
+      <p class="pit"><b>Erro comum:</b> passar o <code>Checkout</code> inteiro para a estratégia "porque uma delas precisa de um dado".</p></details>
+    <details><summary>Injetei <code>List&lt;ShippingStrategy&gt;</code> no Spring e a política "primeira que atende" mudou de resultado depois de um deploy. Por quê?</summary>
+      <p>Sem <code>@Order</code>, a ordem da lista é a do registro dos beans, que depende do component scan. Um pacote novo ou uma classe renomeada muda a ordem, e com ela a escolha.</p>
+      <p class="fu"><b>Follow-up:</b> "Como evitar?" Declare a ordem (<code>@Order</code>) ou, melhor, não dependa dela: torne a política de escolha explícita, como o <code>Comparator</code> do cenário 3.</p>
+      <p class="pit"><b>Erro comum:</b> corrigir com <code>@Order</code> numa estratégia só e deixar as outras sem ordem.</p></details>
+    <details><summary>A tabela do SEDEX mudou ontem. Um pedido de anteontem precisa ser reembolsado pelo frete. Que valor você usa?</summary>
+      <p>O valor gravado no pedido, nunca o recalculado. Se for preciso explicar o cálculo, a estratégia tem versão (<code>sedex-v3</code>) e a versão antiga continua disponível para leitura.</p>
+      <p class="fu"><b>Follow-up:</b> "Manter versões antigas para sempre?" Só enquanto houver prazo legal ou de disputa; depois, o valor gravado basta.</p>
+      <p class="pit"><b>Erro comum:</b> chamar <code>cost()</code> de novo no reembolso e devolver um valor diferente do que o cliente pagou.</p></details>
+  </div>
+</section>
+
+<section aria-labelledby="run-h">
+  <span class="eyebrow">Rodando o exemplo</span>
+  <h2 id="run-h">Demo em 4 cenários</h2>
+<pre>./mvnw -q compile exec:java -Dexec.args=strategy</pre>
+  <ul class="plain">
+    <li><b>Cenário 1</b>: o <code>switch</code> funciona, a transportadora entra em <code>cost()</code> e não em <code>days()</code>, e o erro aparece em runtime.</li>
+    <li><b>Cenário 2</b>: as mesmas cotações com uma classe por modalidade; a transportadora como arquivo novo; o SEDEX com desconto de contrato.</li>
+    <li><b>Cenário 3</b>: três políticas de escolha (<code>Comparator</code>) para os mesmos pacotes, cada uma com um vencedor diferente.</li>
+    <li><b>Cenário 4</b>: a versão com record e lambdas, e o "frete grátis" como função que embrulha outra.</li>
+  </ul>
+  <p class="hint">Código em <code>src/main/java/gof/strategy</code>, com os subpacotes <code>before</code>, <code>after</code> e <code>modern</code>.</p>
+  <p class="hint">Para rodar: no IntelliJ, abra <code>src/main/java/gof/strategy/StrategyDemo.java</code> e clique em Run. No terminal: <code>./mvnw -q compile exec:java -Dexec.args=13</code>.</p>
+</section>
+</main>
+
+<script>
+(() => {
+  const S = {
+    PAC:            { cost: p => Math.round(1500 + 250 * p.kg + 2 * p.km), days: p => 5 + Math.floor(p.km / 300), ok: () => null },
+    SEDEX:          { cost: p => Math.round(2500 + 400 * p.kg + 5 * p.km), days: p => 1 + Math.floor(p.km / 600), ok: () => null },
+    MOTOBOY:        { cost: p => 1200 + 150 * p.km, days: () => 0, ok: p => p.km > 15 ? "só até 15 km" : p.kg > 8 ? "só até 8 kg" : null },
+    RETIRADA:       { cost: () => 0, days: () => 1, ok: () => null },
+    TRANSPORTADORA: { cost: p => Math.round(4000 + 120 * p.kg + 3 * p.km + 0.005 * p.cents), days: p => 3 + Math.floor(p.km / 400), ok: p => p.kg < 10 ? "só a partir de 10 kg" : null, beforeMissingDays: true },
+  };
+  const enabled = { PAC: true, SEDEX: true, MOTOBOY: true, RETIRADA: false, TRANSPORTADORA: true };
+  let impl = "after", policy = "cheapest";
+  const POL = {
+    cheapest: { name: "mais barato", key: q => [q.cents, q.days] },
+    fastest:  { name: "mais rápido", key: q => [q.days, q.cents] },
+    value:    { name: "custo + R$ 5/dia", key: q => [q.cents + 500 * q.days] },
+  };
+  const $ = id => document.getElementById(id);
+  const brl = c => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+  const checks = $("checks");
+  Object.keys(S).forEach(id => {
+    const l = document.createElement("label");
+    const i = document.createElement("input");
+    i.type = "checkbox"; i.checked = enabled[id];
+    i.addEventListener("change", () => { enabled[id] = i.checked; render(); });
+    l.append(i, document.createTextNode(id === "TRANSPORTADORA" ? "TRANSPORTADORA (nova)" : id));
+    checks.append(l);
+  });
+  document.querySelectorAll("[data-impl]").forEach(b => b.addEventListener("click", () => {
+    impl = b.dataset.impl;
+    document.querySelectorAll("[data-impl]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    render();
+  }));
+  document.querySelectorAll("[data-policy]").forEach(b => b.addEventListener("click", () => {
+    policy = b.dataset.policy;
+    document.querySelectorAll("[data-policy]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    render();
+  }));
+  ["w", "d", "v"].forEach(id => $(id).addEventListener("input", render));
+
+  function cmp(a, b) {
+    const ka = POL[policy].key(a), kb = POL[policy].key(b);
+    for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i];
+    return 0;
+  }
+
+  function render() {
+    const p = { kg: +$("w").value, km: +$("d").value, cents: +$("v").value * 100 };
+    $("wo").textContent = p.kg.toLocaleString("pt-BR") + " kg";
+    $("do").textContent = p.km.toLocaleString("pt-BR") + " km";
+    $("vo").textContent = brl(p.cents);
+    $("polname").textContent = POL[policy].name;
+    $("implname").textContent = impl === "after" ? "Strategy" : "switch";
+
+    const rows = [];
+    let crashed = null;
+    Object.keys(S).filter(id => enabled[id]).forEach(id => {
+      const s = S[id];
+      const why = s.ok(p);
+      if (why) { rows.push({ id, off: true, why: impl === "after" ? "supports() = false: " + why : "cost() lança exceção: " + why }); return; }
+      const q = { id, cents: s.cost(p), days: s.days(p) };
+      if (impl === "before" && s.beforeMissingDays) { q.boom = true; crashed = id; }
+      rows.push(q);
+    });
+    const valid = rows.filter(r => !r.off && !r.boom);
+    const best = valid.length ? valid.slice().sort(cmp)[0] : null;
+    const tb = $("qbody");
+    tb.replaceChildren();
+    rows.forEach(r => {
+      const tr = document.createElement("tr");
+      if (r.off) tr.className = "off"; else if (r.boom) tr.className = "boom"; else if (r === best && !crashed) tr.className = "best";
+      const td = (t, cls) => { const x = document.createElement("td"); if (cls) x.className = cls; x.textContent = t; return x; };
+      tr.append(td(r.id));
+      if (r.off) { tr.append(td("—", "n"), td("—", "n")); const w = td(r.why); w.classList.add("why"); tr.append(w); }
+      else if (r.boom) { tr.append(td(brl(r.cents), "n"), td("💥", "n")); const w = td("days(): IllegalArgumentException"); w.className = "boomtxt"; tr.append(w); }
+      else { tr.append(td(brl(r.cents), "n"), td(r.days + " d", "n")); const w = td(r === best && !crashed ? "escolhida pela política" : ""); w.classList.add("why"); tr.append(w); }
+      tb.append(tr);
+    });
+    if (!rows.length) { const tr = document.createElement("tr"); const t = document.createElement("td"); t.colSpan = 4; t.className = "why"; t.textContent = "Nenhuma modalidade registrada."; tr.append(t); tb.append(tr); }
+
+    const files = $("files");
+    files.replaceChildren();
+    const add = (name, tag, label) => {
+      const li = document.createElement("li");
+      const t = document.createElement("span"); t.className = "tag " + tag; t.textContent = label;
+      li.append(t, document.createTextNode(name)); files.append(li);
+    };
+    const v = $("verdict");
+    if (impl === "before") {
+      add("ShippingCalculator.java  cost(): +1 case", "mod", "editado");
+      add("ShippingCalculator.java  days(): esquecido", "mod", "editado");
+      add("todos os testes de frete", "mod", "re-rodar");
+      if (crashed) { v.className = "verdict bad"; v.textContent = "O checkout quebra em runtime: o prazo da transportadora nunca foi implementado. O compilador não avisou."; }
+      else { v.className = "verdict"; v.textContent = enabled.TRANSPORTADORA ? "Pacote leve: a transportadora nem chega a ser calculada, então o bug fica escondido. Suba o peso para 10 kg." : "Ligue a transportadora para ver o problema."; }
+    } else {
+      add("Carrier.java", "new", "novo");
+      ["Checkout.java", "Pac.java", "Sedex.java", "Motoboy.java", "Pickup.java"].forEach(f => add(f, "same", "intocado"));
+      v.className = "verdict ok";
+      v.textContent = "Uma classe nova. Se ela não implementar days(), não compila.";
+    }
+  }
+  render();
+})();
+</script>
+</html>
