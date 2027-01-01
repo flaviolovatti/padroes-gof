@@ -383,7 +383,7 @@
         <tr><td>JDK</td><td><code>RoundingMode</code> (enum)</td><td><code>BigDecimal.setScale</code></td></tr>
         <tr><td>Spring</td><td><code>PasswordEncoder</code>, <code>ResourceLoader</code>, <code>TaskExecutor</code></td><td>Escolha por bean e perfil</td></tr>
         <tr><td>Spring</td><td>Injeção de <code>List&lt;Interface&gt;</code> ou <code>Map&lt;String, Interface&gt;</code></td><td>O registro de estratégias pronto, com o nome do bean como chave</td></tr>
-        <tr><td>Resilience</td><td>Algoritmos de load balancing, backoff, eviction de cache</td><td><a href="https://flaviolovatti.github.io/system-design-learning/traffic/05-load-balancer.html">Load balancer (system-design-learning, 05)</a>, <a href="https://flaviolovatti.github.io/system-design-learning/resilience/08-retry-backoff.html">Retry com backoff (system-design-learning, 08)</a> e <a href="https://flaviolovatti.github.io/system-design-learning/caching/09-lru-cache.html">Cache LRU (system-design-learning, 09)</a></td></tr>
+        <tr><td>Resilience</td><td>Algoritmos de load balancing, backoff, eviction de cache</td><td><a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-1/01-load-balancer.html">Load balancer (trafego-e-cache, 01)</a>, <a href="https://flaviolovatti.github.io/resiliencia/nivel-2/05-retry-backoff.html">Retry com backoff (resiliencia, 05)</a> e <a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-2/04-lru-cache.html">Cache LRU (trafego-e-cache, 04)</a></td></tr>
       </tbody>
     </table>
   </div>
@@ -397,11 +397,11 @@
       <p><b>Problema:</b> o pool está cheio e a fila também. Recusar, descartar ou fazer quem pediu trabalhar?</p>
       <p><b>Escolha:</b> o executor recebe um <code>RejectedExecutionHandler</code>: <code>AbortPolicy</code> (padrão, lança exceção), <code>CallerRunsPolicy</code>, <code>DiscardPolicy</code>, <code>DiscardOldestPolicy</code>, ou uma sua.</p>
       <p><b>Por quê:</b> o algoritmo de fila e threads é um só; a decisão de sobrecarga muda por caso de uso. É Strategy no sentido do livro: o contexto fixo, a variação injetada.</p>
-      <p><b>Trade-off:</b> <code>CallerRunsPolicy</code> dá backpressure de graça, mas bloqueia a thread que chamou, que às vezes é a thread de I/O do servidor. Veja o <a href="https://flaviolovatti.github.io/design-pattern-learning/concurrency/44-producer-consumer.html">Producer-Consumer (design-pattern-learning, 44)</a> (Producer-Consumer).</p></div>
+      <p><b>Trade-off:</b> <code>CallerRunsPolicy</code> dá backpressure de graça, mas bloqueia a thread que chamou, que às vezes é a thread de I/O do servidor. Veja o <a href="https://flaviolovatti.github.io/concorrencia-e-desempenho/nivel-1/02-producer-consumer.html">Producer-Consumer (concorrencia-e-desempenho, 02)</a> (Producer-Consumer).</p></div>
     <div class="case"><span class="who">Apache Kafka · assignors e partitioner</span><h3>Estratégia por nome de classe</h3>
       <p><b>Problema:</b> como dividir partições entre consumidores, e em qual partição gravar cada mensagem, sem que o cliente precise mudar de versão para cada nova ideia.</p>
       <p><b>Escolha:</b> <code>partition.assignment.strategy</code> e <code>partitioner.class</code> recebem nomes de classes que implementam interfaces públicas (<code>ConsumerPartitionAssignor</code>, <code>Partitioner</code>).</p>
-      <p><b>Por quê:</b> a biblioteca fica fechada e a política fica aberta, inclusive para implementações de fora (OCP, <a href="https://flaviolovatti.github.io/design-pattern-learning/principles/34-ocp.html">Open/Closed (OCP) (design-pattern-learning, 34)</a>).</p>
+      <p><b>Por quê:</b> a biblioteca fica fechada e a política fica aberta, inclusive para implementações de fora (OCP, <a href="https://flaviolovatti.github.io/principios-e-idiomas/nivel-1/02-ocp.html">Open/Closed (OCP) (principios-e-idiomas, 02)</a>).</p>
       <p><b>Trade-off:</b> trocar a estratégia não é só configuração. Mudar o partitioner muda qual chave vai para qual partição e quebra a ordem por chave; mudar o assignor para o cooperativo exige um rolling restart em duas etapas.</p></div>
     <div class="case"><span class="who">Jackson e Hibernate · naming strategies</span><h3>Uma estratégia global, e o custo de trocá-la</h3>
       <p><b>Problema:</b> o JSON usa <code>snake_case</code>, o Java usa <code>camelCase</code>; as colunas do banco seguem um terceiro padrão.</p>
@@ -481,7 +481,7 @@
     <div class="note"><h3>Sem estado, ou uma por requisição</h3><p>Beans do Spring são singletons: uma estratégia com campo mutável vira condição de corrida entre requisições. Mantenha-as sem estado, e passe tudo pelo parâmetro (o <code>Parcel</code>).</p></div>
     <div class="note"><h3>Nenhuma estratégia atende: e agora?</h3><p>Defina o caso vazio de propósito: erro claro para o cliente, ou uma estratégia padrão explícita. Uma lista vazia que vira "frete R$ 0,00" é o bug mais caro deste pattern.</p></div>
     <div class="note"><h3>Métrica por estratégia</h3><p>Estratégias que chamam fora (a API da transportadora) têm latência e erro próprios. Meça com o <code>id()</code> como tag, e proteja cada uma com timeout: uma transportadora lenta não pode atrasar a cotação das outras.</p></div>
-    <div class="note"><h3>Ligar sem deploy é outro problema</h3><p><code>@ConditionalOnProperty</code> decide na subida. Para ativar uma modalidade às 18h da Black Friday, a seleção precisa consultar uma feature flag a cada chamada, como no <a href="https://flaviolovatti.github.io/system-design-learning/resilience/57-progressive-delivery.html">Canary, feature flags e deploy progressivo (system-design-learning, 57)</a>.</p></div>
+    <div class="note"><h3>Ligar sem deploy é outro problema</h3><p><code>@ConditionalOnProperty</code> decide na subida. Para ativar uma modalidade às 18h da Black Friday, a seleção precisa consultar uma feature flag a cada chamada, como no <a href="https://flaviolovatti.github.io/evolucao-arquitetural/nivel-3/09-progressive-delivery.html">Canary, feature flags e deploy progressivo (evolucao-arquitetural, 09)</a>.</p></div>
   </div>
 </section>
 
